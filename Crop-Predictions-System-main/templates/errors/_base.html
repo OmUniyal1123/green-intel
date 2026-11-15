@@ -85,7 +85,10 @@
     <p class="code">{% block code %}{% endblock %}</p>
     <h1>{{ title }}</h1>
     <p>{{ detail }}</p>
-    <a class="btn" href="{{ url_for('pages.home') }}">Back to GREEN Intel</a>
+    {# A literal "/" rather than url_for(): the endpoint is named differently
+       in the blueprint app ('pages.home') and the legacy app ('home'), and an
+       error page that raises BuildError while rendering is worse than useless. #}
+    <a class="btn" href="/">Back to GREEN Intel</a>
     {% if request.headers.get('X-Request-ID') %}
     <div class="rid">Reference: {{ request.headers.get('X-Request-ID') }}</div>
     {% endif %}

@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 
 import pandas as pd
-from flask import Blueprint, current_app, flash, g, jsonify, render_template, request
+from flask import Blueprint, current_app, flash, g, jsonify, render_template, request, url_for
 
 from ..contract import (
     FEATURES,
@@ -37,6 +37,22 @@ def _wants_json() -> bool:
     )
 
 
+def _predict_context() -> dict:
+    """
+    Context every render of predict.html needs.
+
+    Built once here so the three render sites cannot drift apart. feedback_url
+    is passed as a value rather than resolved with url_for() inside the
+    template, because templates/ is shared with the legacy app.py, which has no
+    feedback endpoint.
+    """
+    return {
+        "support": model_service.support,
+        "crop_classes": model_service.classes(),
+        "feedback_url": url_for("api.feedback"),
+    }
+
+
 # --------------------------------------------------------------------------
 # Single prediction
 # --------------------------------------------------------------------------
@@ -44,11 +60,7 @@ def _wants_json() -> bool:
 @limiter.limit("20 per minute")
 def predict():
     if request.method == "GET":
-        return render_template(
-            "predict.html",
-            support=model_service.support,
-            crop_classes=model_service.classes(),
-        )
+        return render_template("predict.html", **_predict_context())
 
     json_mode = _wants_json()
     payload = request.get_json(silent=True) if request.is_json else request.form.to_dict()
@@ -105,8 +117,7 @@ def predict():
         result=result.as_dict(),
         prediction_id=prediction_id,
         form_data=payload,
-        support=model_service.support,
-        crop_classes=model_service.classes(),
+        **_predict_context(),
     )
 
 
@@ -147,11 +158,7 @@ def _fail(json_mode: bool, errors: list[str], status: int):
         return jsonify({"error": errors[0], "errors": errors}), status
     for message in errors:
         flash(message, "danger")
-    return render_template(
-        "predict.html",
-        support=model_service.support,
-        crop_classes=model_service.classes(),
-    ), status
+    return render_template("predict.html", **_predict_context()), status
 
 
 # --------------------------------------------------------------------------

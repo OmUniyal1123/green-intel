@@ -264,12 +264,19 @@ def cube():
 # =========================
 @app.errorhandler(404)
 def not_found(e):
-    return render_template("404.html"), 404
+    # These referenced "404.html"/"500.html", which never existed in templates/.
+    # Every error therefore raised TemplateNotFound inside the handler and the
+    # user saw a bare "Internal Server Error" with the real cause lost.
+    return render_template("errors/404.html",
+                           title="Page not found",
+                           detail="That page does not exist."), 404
 
 @app.errorhandler(500)
 def internal_error(e):
-    app.logger.error("Server error: %s", e)
-    return render_template("500.html"), 500
+    app.logger.exception("Server error")
+    return render_template("errors/500.html",
+                           title="Something went wrong",
+                           detail="The error has been logged."), 500
 
 # =========================
 # RUN (only for development)

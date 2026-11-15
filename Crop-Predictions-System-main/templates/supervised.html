@@ -221,6 +221,21 @@
 
 <body>
 
+{#
+  Defaults for every variable this page reads.
+
+  templates/ is shared with the legacy app.py, which does not supply these.
+  Jinja renders an undefined value as an empty string, but raises as soon as
+  you access an attribute OF one or pipe it through a filter -- so without
+  these the whole page 500s instead of degrading. A page that cannot render
+  its metrics should say so, not disappear.
+#}
+{% set metrics = metrics | default({}, true) %}
+{% set models = models | default([], true) %}
+{% set evaluation = evaluation | default({}, true) %}
+{% set data_quality = metrics.get('data_quality') if metrics else None %}
+
+
   <!-- MAIN NAVIGATION – ALL LINKS NOW WORKING -->
   <nav class="navbar navbar-expand-lg sticky-top">
     <div class="container">
@@ -262,7 +277,7 @@
         <span class="badge bg-success bg-opacity-25 text-dark px-3 py-2 rounded-pill"><i
             class="fas fa-database me-1"></i> 7 soil features</span>
         <span class="badge bg-success bg-opacity-25 text-dark px-3 py-2 rounded-pill"><i
-            class="fas fa-chart-simple me-1"></i> {{ metrics.data_quality.n_classes or 22 }} crop classes</span>
+            class="fas fa-chart-simple me-1"></i> {{ (data_quality or {}).get('n_classes') or 22 }} crop classes</span>
         {% if models %}
         <span class="badge bg-success bg-opacity-25 text-dark px-3 py-2 rounded-pill"><i
             class="fas fa-check-circle me-1"></i> {{ models[0].accuracy_mean }}% &plusmn; {{ models[0].accuracy_std }}
@@ -310,12 +325,12 @@
           <p class="mt-2 fw-semibold text-secondary">
             {{ evaluation.protocol or "no evaluation recorded" }}
           </p>
-          {% if metrics.data_quality %}
+          {% if data_quality %}
           <p class="small text-muted mb-0">
-            {{ metrics.data_quality.rows_after_dedupe }} rows &middot;
-            {{ metrics.data_quality.exact_duplicate_rows }} duplicates &middot;
-            {{ metrics.data_quality.null_cells }} nulls &middot;
-            imbalance {{ metrics.data_quality.class_imbalance_ratio }}:1
+            {{ data_quality.rows_after_dedupe }} rows &middot;
+            {{ data_quality.exact_duplicate_rows }} duplicates &middot;
+            {{ data_quality.null_cells }} nulls &middot;
+            imbalance {{ data_quality.class_imbalance_ratio }}:1
           </p>
           {% endif %}
         </div>
@@ -409,7 +424,7 @@
     </div>
 
     <!-- WHERE THE MODEL ACTUALLY FAILS -->
-    {% if metrics.weakest_classes %}
+    {% if metrics.get('weakest_classes') and models %}
     <div class="card-custom card p-4 mb-5">
       <h4 class="mb-3"><i class="fas fa-triangle-exclamation text-warning me-2"></i> Where the model is weakest</h4>
       <p class="text-muted">
@@ -417,7 +432,7 @@
         F1 scores from out-of-fold predictions &mdash; the crops this model actually confuses.
       </p>
       <div class="row g-3">
-        {% for c in metrics.weakest_classes[:4] %}
+        {% for c in metrics.get('weakest_classes')[:4] %}
         <div class="col-6 col-md-3">
           <div class="border rounded p-3 text-center h-100">
             <div class="fw-bold text-capitalize">{{ c.crop }}</div>

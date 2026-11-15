@@ -208,6 +208,35 @@ def test_404_as_json(client):
     assert res.get_json()["status"] == 404
 
 
+@pytest.mark.parametrize("template", ["predict.html", "supervised.html", "upload.html"])
+def test_shared_templates_render_without_context(app, template):
+    """
+    templates/ is shared with the legacy app.py, which supplies none of the
+    new context variables.
+
+    This caught a real regression: predict.html called url_for("api.feedback")
+    and supervised.html read metrics.data_quality, so running `python app.py`
+    turned both pages into 500s. Jinja prints an undefined value as an empty
+    string but raises the moment you read an attribute of one or pipe it
+    through a filter -- these pages must degrade, not disappear.
+    """
+    # A request context, not just an app context: these templates call
+    # csrf_token() and read `request`.
+    with app.test_request_context("/"):
+        from flask import render_template
+        html = render_template(template)
+    assert len(html) > 500
+
+
+def test_error_pages_render_without_blueprint_endpoints(app):
+    """The error template must not depend on an endpoint name."""
+    with app.test_request_context("/"):
+        from flask import render_template
+        for code in (400, 404, 413, 429, 500):
+            html = render_template(f"errors/{code}.html", title="t", detail="d")
+            assert str(code) in html
+
+
 def test_security_headers(client):
     headers = client.get("/").headers
     assert headers["X-Content-Type-Options"] == "nosniff"

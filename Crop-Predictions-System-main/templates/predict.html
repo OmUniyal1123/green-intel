@@ -1355,13 +1355,21 @@
       }
 
       /* ---- Feedback -------------------------------------------------- */
+      /* Supplied by the route rather than built with url_for() here.
+         This template is shared with the legacy app.py, which has no
+         feedback endpoint; url_for("api.feedback") would raise BuildError
+         at render time and turn the whole page into a 500. An empty value
+         simply disables the feedback control. */
+      const FEEDBACK_URL = {{ (feedback_url or "") | tojson }};
+
       let currentPredictionId = null;
 
       function resetFeedback(predictionId) {
         currentPredictionId = predictionId || null;
         const box = document.getElementById('feedbackBox');
-        // Nothing to attach feedback to if the server could not store the row.
-        box.hidden = !currentPredictionId;
+        // Nothing to attach feedback to if the server could not store the row,
+        // or if this build has no feedback endpoint at all.
+        box.hidden = !currentPredictionId || !FEEDBACK_URL;
         document.getElementById('feedbackActions').hidden = false;
         document.getElementById('feedbackQuestion').hidden = false;
         document.getElementById('feedbackFollowup').hidden = true;
@@ -1371,9 +1379,9 @@
       }
 
       async function sendFeedback(verdict, actualCrop) {
-        if (!currentPredictionId) return false;
+        if (!currentPredictionId || !FEEDBACK_URL) return false;
         try {
-          const res = await fetch('{{ url_for("api.feedback") }}', {
+          const res = await fetch(FEEDBACK_URL, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
