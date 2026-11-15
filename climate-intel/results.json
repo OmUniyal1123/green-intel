@@ -1,0 +1,369 @@
+{
+  "generated_at": "2026-11-15T16:17:02+00:00",
+  "seed": 20240501,
+  "runtime_seconds": 96.67,
+  "dataset": {
+    "rows": 3360,
+    "regions": 7,
+    "stations": 28,
+    "years": [
+      2015,
+      2024
+    ],
+    "target": "rainfall_mm",
+    "numeric_features": 9,
+    "categorical_features": 2,
+    "tfidf_max_features": 250,
+    "text_noise_rate": 0.22,
+    "annual_rain_mm": [
+      1999.98,
+      3000.01
+    ],
+    "summer_peak_c": [
+      45.0,
+      50.0
+    ],
+    "target_mean_mm": 208.9095654761905,
+    "target_std_mm": 241.0524892589981
+  },
+  "protocol": "5-fold cross-validation, shuffled, seed 20240501",
+  "best_model": "XGBoost",
+  "leaderboard": [
+    {
+      "model": "XGBoost",
+      "modality": "fused",
+      "cv": "random",
+      "rmse_mean": 57.76451812962323,
+      "rmse_std": 3.117283737157076,
+      "mae_mean": 34.575534715757485,
+      "mae_std": 1.1017021580621231,
+      "r2_mean": 0.942432687253063,
+      "r2_std": 0.003003406920620086,
+      "fit_seconds": 2.957105279993266,
+      "total_seconds": 14.789160599932075
+    },
+    {
+      "model": "Random Forest",
+      "modality": "fused",
+      "cv": "random",
+      "rmse_mean": 58.21622743775863,
+      "rmse_std": 3.3681304310637965,
+      "mae_mean": 35.17877568317463,
+      "mae_std": 1.1944115497458967,
+      "r2_mean": 0.941479077890172,
+      "r2_std": 0.004371775942504588,
+      "fit_seconds": 3.5966176199261097,
+      "total_seconds": 17.986165900016204
+    },
+    {
+      "model": "Ridge",
+      "modality": "fused",
+      "cv": "random",
+      "rmse_mean": 86.01054700147428,
+      "rmse_std": 3.4317932242280467,
+      "mae_mean": 58.691014880147705,
+      "mae_std": 2.4023587173674628,
+      "r2_mean": 0.87219299178506,
+      "r2_std": 0.007498993840452684,
+      "fit_seconds": 0.0966188999824226,
+      "total_seconds": 0.485175299923867
+    },
+    {
+      "model": "SVR (RBF)",
+      "modality": "fused",
+      "cv": "random",
+      "rmse_mean": 98.58938338250263,
+      "rmse_std": 7.024859511852094,
+      "mae_mean": 54.51382650237524,
+      "mae_std": 3.5228423317172983,
+      "r2_mean": 0.8323779475404652,
+      "r2_std": 0.01291902008290775,
+      "fit_seconds": 0.8648248200770468,
+      "total_seconds": 4.327796500176191
+    }
+  ],
+  "ablation": {
+    "fused": [
+      {
+        "model": "Ridge",
+        "r2_mean": 0.87219299178506,
+        "rmse_mean": 86.01054700147428,
+        "mae_mean": 58.691014880147705
+      },
+      {
+        "model": "SVR (RBF)",
+        "r2_mean": 0.8323779475404652,
+        "rmse_mean": 98.58938338250263,
+        "mae_mean": 54.51382650237524
+      },
+      {
+        "model": "Random Forest",
+        "r2_mean": 0.941479077890172,
+        "rmse_mean": 58.21622743775863,
+        "mae_mean": 35.17877568317463
+      },
+      {
+        "model": "XGBoost",
+        "r2_mean": 0.942432687253063,
+        "rmse_mean": 57.76451812962323,
+        "mae_mean": 34.575534715757485
+      }
+    ],
+    "tabular": [
+      {
+        "model": "Ridge",
+        "r2_mean": 0.8415842446256642,
+        "rmse_mean": 95.7807462517266,
+        "mae_mean": 64.21079208279642
+      },
+      {
+        "model": "SVR (RBF)",
+        "r2_mean": 0.8352610629455185,
+        "rmse_mean": 97.73789617013878,
+        "mae_mean": 54.48234243047769
+      },
+      {
+        "model": "Random Forest",
+        "r2_mean": 0.9042054586323521,
+        "rmse_mean": 74.4726572798598,
+        "mae_mean": 46.03213807517901
+      },
+      {
+        "model": "XGBoost",
+        "r2_mean": 0.8930755635188563,
+        "rmse_mean": 78.66687577413443,
+        "mae_mean": 47.87108646700496
+      }
+    ],
+    "text": [
+      {
+        "model": "Ridge",
+        "r2_mean": 0.6554957094186891,
+        "rmse_mean": 141.239180518777,
+        "mae_mean": 92.79975140462716
+      },
+      {
+        "model": "SVR (RBF)",
+        "r2_mean": 0.13915701695856822,
+        "rmse_mean": 223.42143506133124,
+        "mae_mean": 131.4317271594135
+      },
+      {
+        "model": "Random Forest",
+        "r2_mean": 0.7293612320164609,
+        "rmse_mean": 125.07098700557985,
+        "mae_mean": 70.07657295376569
+      },
+      {
+        "model": "XGBoost",
+        "r2_mean": 0.7361638591192526,
+        "rmse_mean": 123.49473701833585,
+        "mae_mean": 69.03332859979642
+      }
+    ]
+  },
+  "cv_control": {
+    "random_r2": 0.942432687253063,
+    "grouped_r2": 0.9416138655341477,
+    "random_rmse": 57.76451812962323,
+    "grouped_rmse": 58.12795967302428,
+    "optimism_r2": 0.0008188217189152303
+  },
+  "feature_importance": {
+    "kind": "gain/impurity",
+    "model": "XGBoost",
+    "numeric": [
+      {
+        "feature": "season_Monsoon",
+        "score": 0.398689640336615
+      },
+      {
+        "feature": "soil_moisture_pct",
+        "score": 0.2213783748713289
+      },
+      {
+        "feature": "region_Coastal West",
+        "score": 0.008155887918072584
+      },
+      {
+        "feature": "region_Northeast Hills",
+        "score": 0.005923108432075004
+      },
+      {
+        "feature": "relative_humidity_pct",
+        "score": 0.005306306602004794
+      },
+      {
+        "feature": "region_Thar Arid Belt",
+        "score": 0.004023706066979516
+      },
+      {
+        "feature": "month",
+        "score": 0.0035910618456674037
+      },
+      {
+        "feature": "cloud_cover_pct",
+        "score": 0.0033532689104874003
+      },
+      {
+        "feature": "season_PostMonsoon",
+        "score": 0.0032775302751724875
+      },
+      {
+        "feature": "temp_min_c",
+        "score": 0.0024957695832993963
+      },
+      {
+        "feature": "solar_radiation_wm2",
+        "score": 0.0021603475110947307
+      },
+      {
+        "feature": "region_Deccan Plateau",
+        "score": 0.0016999933032348657
+      }
+    ],
+    "text": [
+      {
+        "feature": "heavy",
+        "score": 0.05007957077805696
+      },
+      {
+        "feature": "light rainfall",
+        "score": 0.013463192897759883
+      },
+      {
+        "feature": "field units",
+        "score": 0.009909863348932268
+      },
+      {
+        "feature": "intermittent light",
+        "score": 0.009795336762763462
+      },
+      {
+        "feature": "convective",
+        "score": 0.0095055334260324
+      },
+      {
+        "feature": "monsoon",
+        "score": 0.009155797626032181
+      },
+      {
+        "feature": "accompanying convective",
+        "score": 0.009014746044737055
+      },
+      {
+        "feature": "accompanying",
+        "score": 0.007709728577978674
+      },
+      {
+        "feature": "activity",
+        "score": 0.005874126924010818
+      },
+      {
+        "feature": "intermittent",
+        "score": 0.005531464518132447
+      },
+      {
+        "feature": "coastal",
+        "score": 0.005406245418742713
+      },
+      {
+        "feature": "showers",
+        "score": 0.005188901298096602
+      }
+    ],
+    "text_block_share": 0.3326042917745565
+  },
+  "regional": [
+    {
+      "region": "Thar Arid Belt",
+      "code": "THR",
+      "n_obs": 480,
+      "rmse": 35.63455330136626,
+      "mae": 23.40564685198665,
+      "r2": 0.9711750720194575,
+      "mean_monthly_rain_mm": 171.12104166666668,
+      "mean_annual_rain_mm": 2053.4525000000003,
+      "summer_peak_c": 50.0
+    },
+    {
+      "region": "Northern Plains",
+      "code": "NPL",
+      "n_obs": 480,
+      "rmse": 42.02476367024442,
+      "mae": 27.686770563801133,
+      "r2": 0.9606940995404758,
+      "mean_monthly_rain_mm": 186.16533333333334,
+      "mean_annual_rain_mm": 2233.984,
+      "summer_peak_c": 50.0
+    },
+    {
+      "region": "Deccan Plateau",
+      "code": "DEC",
+      "n_obs": 480,
+      "rmse": 44.51402133147303,
+      "mae": 30.626395068168637,
+      "r2": 0.953559186632491,
+      "mean_monthly_rain_mm": 199.19162500000002,
+      "mean_annual_rain_mm": 2390.2995,
+      "summer_peak_c": 47.5
+    },
+    {
+      "region": "Himalayan Foothill",
+      "code": "HFH",
+      "n_obs": 480,
+      "rmse": 47.25312038512711,
+      "mae": 32.6495648816824,
+      "r2": 0.9525815411484899,
+      "mean_monthly_rain_mm": 210.8162291666667,
+      "mean_annual_rain_mm": 2529.79475,
+      "summer_peak_c": 46.0
+    },
+    {
+      "region": "Northeast Hills",
+      "code": "NEH",
+      "n_obs": 480,
+      "rmse": 64.93379635743935,
+      "mae": 43.47310206969579,
+      "r2": 0.9284246693346913,
+      "mean_monthly_rain_mm": 243.15241666666668,
+      "mean_annual_rain_mm": 2917.829,
+      "summer_peak_c": 46.0
+    },
+    {
+      "region": "Eastern Gangetic",
+      "code": "EGP",
+      "n_obs": 480,
+      "rmse": 67.38659885232927,
+      "mae": 38.8555277861158,
+      "r2": 0.9334291844689534,
+      "mean_monthly_rain_mm": 219.97304166666666,
+      "mean_annual_rain_mm": 2639.6765,
+      "summer_peak_c": 48.0
+    },
+    {
+      "region": "Coastal West",
+      "code": "CWS",
+      "n_obs": 480,
+      "rmse": 86.0464142276096,
+      "mae": 45.33173578885198,
+      "r2": 0.9235859446636829,
+      "mean_monthly_rain_mm": 231.94727083333333,
+      "mean_annual_rain_mm": 2783.3672500000002,
+      "summer_peak_c": 46.5
+    }
+  ],
+  "figures": {
+    "model_comparison": "assets\\model_comparison.png",
+    "actual_vs_predicted": "assets\\actual_vs_predicted.png",
+    "feature_importance": "assets\\feature_importance.png",
+    "ablation": "assets\\ablation.png",
+    "regional": "assets\\regional_performance.png"
+  },
+  "caveats": [
+    "Every observation in this benchmark is synthetic. No measured Indian station data was used, and no number here describes real climate.",
+    "The bulletin corpus is generated from the same latent state as the rainfall target, so text-only scores measure template leakage, not meteorological skill. The ablation panel exists to make that visible.",
+    "Summer maxima are pinned to 45-50 C and annual rainfall to 2000-3000 mm because the specification asked for those windows. Both are extreme-tail values, not the distribution of Indian conditions.",
+    "Hyperparameters are fixed, not searched. Scores are therefore default-configuration baselines and no nested CV is required."
+  ]
+}

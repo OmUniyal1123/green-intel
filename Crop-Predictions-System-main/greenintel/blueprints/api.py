@@ -10,12 +10,24 @@ every request while /predict kept working.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 import pandas as pd
-from flask import Blueprint, current_app, flash, g, jsonify, render_template, request, url_for
+from flask import (
+    Blueprint,
+    current_app,
+    flash,
+    g,
+    jsonify,
+    render_template,
+    request,
+    send_file,
+    url_for,
+)
 
 from ..contract import (
     FEATURES,
+    HARD_LIMITS,
     ValidationError,
     canonicalise_columns,
     missing_features,
@@ -37,6 +49,27 @@ def _wants_json() -> bool:
     )
 
 
+@api_bp.route("/artifacts/metrics.json")
+@limiter.exempt
+def metrics_file():
+    """
+    Serve the training export to the dashboard.
+
+    artifacts/ sits outside static/ on purpose -- it is a build output, not a
+    shipped asset, and it is gitignored. Rather than move it under static/ (and
+    have a stale copy committed by accident) we serve the one file the UI needs,
+    by an explicit path, with no directory traversal surface.
+    """
+    path = Path(current_app.config["METRICS_PATH"])
+    if not path.is_file():
+        # 404 with a body the dashboard can show: it retries on this.
+        return jsonify({
+            "error": "metrics.json has not been generated yet",
+            "hint": "run: python train.py",
+        }), 404
+    return send_file(path, mimetype="application/json", max_age=0)
+
+
 def _predict_context() -> dict:
     """
     Context every render of predict.html needs.
@@ -46,10 +79,17 @@ def _predict_context() -> dict:
     template, because templates/ is shared with the legacy app.py, which has no
     feedback endpoint.
     """
+    metrics = current_app.config.get("MODEL_METRICS") or {}
     return {
         "support": model_service.support,
         "crop_classes": model_service.classes(),
         "feedback_url": url_for("api.feedback"),
+        "metrics_url": url_for("api.metrics_file"),
+        # The envelope of Indian conditions, shown beside the model's own
+        # training range so the two are never conflated.
+        "climate_envelope": metrics.get("climate_envelope") or {},
+        "hard_limits": {k: list(v) for k, v in HARD_LIMITS.items()},
+        "served_model": model_service.health().get("model_name"),
     }
 
 

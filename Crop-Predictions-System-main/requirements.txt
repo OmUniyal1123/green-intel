@@ -17,6 +17,12 @@ scikit-learn==1.8.0
 scipy==1.17.1
 joblib==1.5.3
 
+# Gradient boosting for the benchmark. train.py skips either one gracefully if
+# it is not installed, so a serve-only deployment can drop both -- but then the
+# leaderboard loses two of its nine models.
+xgboost==2.1.2
+catboost==1.2.10
+
 # WSGI servers. The Flask development server is single-threaded and must not
 # serve real users.
 gunicorn==26.0.0; sys_platform != "win32"

@@ -29,9 +29,10 @@ from pathlib import Path
 
 import pandas as pd
 import sklearn
+from sklearn.base import BaseEstimator, ClassifierMixin, clone
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.ensemble import ExtraTreesClassifier, RandomForestClassifier
-from sklearn.linear_model import LogisticRegression
+from sklearn.linear_model import LogisticRegression, RidgeClassifier
 from sklearn.metrics import classification_report, log_loss
 from sklearn.model_selection import (
     RepeatedStratifiedKFold,
@@ -41,7 +42,7 @@ from sklearn.model_selection import (
 )
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import LabelEncoder, StandardScaler
 from sklearn.svm import SVC
 from sklearn.tree import DecisionTreeClassifier
 
@@ -89,6 +90,21 @@ def load_dataset(path: Path) -> tuple[pd.DataFrame, pd.Series, dict]:
     return X, y, report
 
 
+# Reference envelope for Indian conditions, shown in the UI beside the model's
+# own training support. These are presentation bounds for context only: NOTHING
+# in this file trains on them, and a reading inside the envelope but outside the
+# support is still flagged out-of-distribution at predict time.
+CLIMATE_ENVELOPE = {
+    "N": [0.0, 200.0],
+    "P": [0.0, 200.0],
+    "K": [0.0, 250.0],
+    "temperature": [-5.0, 50.0],      # Phalodi 51C (2016); 50 is the working cap
+    "humidity": [5.0, 100.0],
+    "ph": [3.5, 10.0],
+    "rainfall": [100.0, 3000.0],      # annual: arid Rajasthan to the Western Ghats
+}
+
+
 def training_support(X: pd.DataFrame) -> dict[str, list[float]]:
     """
     The box the model was actually trained inside.
@@ -109,6 +125,69 @@ def sha256(path: Path) -> str:
 
 # -------------------------------------------------------------- models
 
+
+# --------------------------------------------------------------- estimators
+
+class EncodedLabelClassifier(ClassifierMixin, BaseEstimator):
+    """
+    Adapter for estimators that refuse string targets.
+
+    XGBoost >= 1.6 dropped its internal LabelEncoder and now rejects
+    ['apple', 'banana', ...] with "Invalid classes inferred from unique values
+    of y". Every other estimator in this benchmark accepts the raw crop names,
+    so rather than encoding the target globally -- which would force every
+    downstream consumer to carry the encoder -- we localise the problem here.
+    The wrapper presents the same string-label interface as its siblings.
+    """
+
+    def __init__(self, estimator=None):
+        self.estimator = estimator
+
+    def fit(self, X, y):
+        self.encoder_ = LabelEncoder().fit(y)
+        self.classes_ = self.encoder_.classes_
+        self.estimator_ = clone(self.estimator)
+        self.estimator_.fit(X, self.encoder_.transform(y))
+        return self
+
+    def predict(self, X):
+        return self.encoder_.inverse_transform(self.estimator_.predict(X))
+
+    def predict_proba(self, X):
+        return self.estimator_.predict_proba(X)
+
+
+def _optional_boosters(trees: int) -> dict:
+    """
+    XGBoost and CatBoost if they are installed, silently skipped if not.
+
+    They are genuinely optional: the pipeline must still run on a machine that
+    only has scikit-learn, and a hard import would turn a missing wheel into a
+    broken project.
+    """
+    extra = {}
+    try:
+        from xgboost import XGBClassifier
+        extra["XGBoost"] = EncodedLabelClassifier(XGBClassifier(
+            n_estimators=trees, max_depth=6, learning_rate=0.1,
+            subsample=0.9, colsample_bytree=0.9, reg_lambda=1.0,
+            objective="multi:softprob", eval_metric="mlogloss",
+            tree_method="hist", random_state=SEED, n_jobs=-1, verbosity=0))
+    except ImportError:
+        print("  note: xgboost not installed, skipping")
+
+    try:
+        from catboost import CatBoostClassifier
+        extra["CatBoost"] = CatBoostClassifier(
+            iterations=trees, depth=6, learning_rate=0.1,
+            loss_function="MultiClass", random_seed=SEED,
+            verbose=0, allow_writing_files=False, thread_count=-1)
+    except ImportError:
+        print("  note: catboost not installed, skipping")
+
+    return extra
+
+
 def build_models(quick: bool) -> dict[str, object]:
     trees = 100 if quick else 300
 
@@ -119,14 +198,23 @@ def build_models(quick: bool) -> dict[str, object]:
         # statistics into training and inflates the score.
         return Pipeline([("scale", StandardScaler()), ("clf", est)])
 
-    return {
+    models = {
         "Logistic Regression": scaled(LogisticRegression(max_iter=5000, random_state=SEED)),
+        # RidgeClassifier exposes decision_function but not predict_proba, and the
+        # benchmark scores log loss. Calibrating it supplies probabilities and
+        # makes the comparison like-for-like instead of dropping the linear
+        # baseline for a missing method.
+        "Ridge Classifier": CalibratedClassifierCV(
+            scaled(RidgeClassifier(alpha=1.0, random_state=SEED)),
+            method="sigmoid", cv=3),
         "Decision Tree": DecisionTreeClassifier(random_state=SEED),
         "KNN": scaled(KNeighborsClassifier(n_neighbors=5)),
         "SVM (RBF)": scaled(SVC(probability=True, random_state=SEED)),
         "Random Forest": RandomForestClassifier(n_estimators=trees, random_state=SEED, n_jobs=-1),
         "Extra Trees": ExtraTreesClassifier(n_estimators=trees, random_state=SEED, n_jobs=-1),
     }
+    models.update(_optional_boosters(trees))
+    return models
 
 
 def evaluate(models: dict, X, y, quick: bool) -> list[dict]:
@@ -234,6 +322,7 @@ def main() -> int:
         "model_name": best_name + (" (calibrated)" if not args.no_calibrate else ""),
         "features": tuple(FEATURES),
         "support": training_support(X),
+        "climate_envelope": CLIMATE_ENVELOPE,
         "trained_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "sklearn_version": sklearn.__version__,
         "python_version": platform.python_version(),
@@ -251,6 +340,10 @@ def main() -> int:
         "sklearn_version": sklearn.__version__,
         "data_sha256": bundle["data_sha256"][:16],
         "data_quality": quality,
+        "support": training_support(X),
+        "climate_envelope": CLIMATE_ENVELOPE,
+        "task": "multiclass-classification",
+        "n_models": len(rows),
         "evaluation": {
             "protocol": f"{'5x1' if args.quick else '5x3'} repeated stratified cross-validation",
             "note": "Scores are cross-validated on the full dataset, not a single "

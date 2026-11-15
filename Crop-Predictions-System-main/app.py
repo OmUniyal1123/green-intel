@@ -1,285 +1,217 @@
 """
-GreenIntel - Production Ready Flask Application
-Run with: gunicorn --bind 0.0.0.0:8000 app:app
-For development: python app.py (will use debug if FLASK_DEBUG=true)
+GREEN Intel - single entrypoint.
+
+    python app.py                 start the app (trains first if artifacts are missing)
+    python app.py --train         force a retrain, then start
+    python app.py --train-only    retrain and exit, do not serve
+    python app.py --quick         use the fast training profile
+    python app.py --port 8080     serve on another port
+    python app.py --no-browser    do not open a browser window
+
+WHY THIS FILE LOOKS LIKE THIS
+-----------------------------
+It used to be a 278-line Flask monolith. That version is still in git history
+(`git log -- app.py`) and was superseded by the `greenintel/` package, but it
+kept its own routes and its own copies of the model metrics - so running
+`python app.py` served a second, staler application than `wsgi.py` did, and
+`/supervised` reported "No evaluation metrics found" because the monolith never
+passed any.
+
+Two entrypoints serving one set of templates is a bug factory. This file is now
+a launcher over the real application: one command, one app, one set of numbers.
+`wsgi.py` remains the production entrypoint for gunicorn.
 """
 
+from __future__ import annotations
+
+import argparse
 import os
-import logging
-import numpy as np
-import pandas as pd
-from flask import Flask, request, render_template, flash, jsonify
-from flask_wtf.csrf import CSRFProtect
-from flask_limiter import Limiter
-from flask_limiter.util import get_remote_address
-import pickle
-from werkzeug.utils import secure_filename
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from pathlib import Path
 
-# =========================
-# CONFIGURATION (from environment)
-# =========================
-class Config:
-    SECRET_KEY = os.environ.get("SECRET_KEY", os.urandom(24).hex())
-    DEBUG = os.environ.get("FLASK_DEBUG", "False").lower() == "true"
-    MAX_CONTENT_LENGTH = 16 * 1024 * 1024  # 16 MB max upload
-    MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "model.pkl")
-    REQUIRED_COLUMNS = ["n", "p", "k", "temperature", "humidity", "ph", "rainfall"]
-    ALLOWED_EXTENSIONS = {"csv"}
+BASE_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(BASE_DIR))
 
-# =========================
-# INIT APP & EXTENSIONS
-# =========================
-app = Flask(__name__)
-app.config.from_object(Config)
-
-# CSRF Protection
-csrf = CSRFProtect(app)
-
-# Rate Limiting
-limiter = Limiter(
-    get_remote_address,
-    app=app,
-    default_limits=["200 per day", "50 per hour"],
-    storage_uri="memory://"
-)
-
-# Logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s %(levelname)s %(name)s %(message)s'
-)
-app.logger.setLevel(logging.INFO)
-
-# =========================
-# MODEL LOADING (robust)
-# =========================
-model = None
-def load_model():
-    global model
+# A Windows console is cp1252 by default and print() RAISES on a character it
+# cannot encode rather than dropping it -- so a single arrow or em dash in a
+# banner takes down the whole launcher after the app has already loaded. Ask
+# for UTF-8 and fall back to replacement characters if the terminal refuses.
+for _stream in (sys.stdout, sys.stderr):
     try:
-        with open(app.config["MODEL_PATH"], "rb") as f:
-            model = pickle.load(f)
-        app.logger.info("Model loaded successfully from %s", app.config["MODEL_PATH"])
-    except Exception as e:
-        app.logger.error("Failed to load model: %s", e)
-        model = None
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, OSError, ValueError):
+        pass
 
-load_model()  # load at startup
+MODEL_PATH = BASE_DIR / "artifacts" / "crop_model.joblib"
+METRICS_PATH = BASE_DIR / "artifacts" / "metrics.json"
+TRAIN_SCRIPT = BASE_DIR / "train.py"
 
-# =========================
-# HELPER FUNCTIONS
-# =========================
-def allowed_file(filename):
-    return '.' in filename and filename.rsplit('.', 1)[1].lower() in app.config["ALLOWED_EXTENSIONS"]
 
-def validate_range(field, value, lo, hi):
-    if not (lo <= value <= hi):
-        raise ValueError(f"{field} value {value} outside range {lo}-{hi}")
+# --------------------------------------------------------------------------
+# Training
+# --------------------------------------------------------------------------
 
-# =========================
-# HEALTH CHECK
-# =========================
-@app.route("/health")
-def health():
-    return jsonify({"status": "ok", "model_loaded": model is not None})
+def artifacts_present() -> bool:
+    return MODEL_PATH.is_file() and METRICS_PATH.is_file()
 
-# =========================
-# ROUTES
-# =========================
-@app.route("/")
-def home():
-    return render_template("index.html")
 
-# ---------- MANUAL PREDICTION ----------
-@app.route("/predict", methods=["GET", "POST"])
-@limiter.limit("10 per minute")
-def predict():
-    if request.method == "POST":
-        is_ajax = (
-            request.is_json or
-            request.headers.get("X-Requested-With") == "XMLHttpRequest"
-        )
+def run_training(quick: bool = False) -> bool:
+    """
+    Run train.py in a subprocess.
 
-        # --- Input parsing ---
+    A subprocess rather than an import: training loads scikit-learn, CatBoost
+    and XGBoost, fits nine models and holds the whole dataset in memory. Doing
+    that inside the web process would leave every one of those objects resident
+    for the lifetime of the server. When the subprocess exits, the memory goes
+    with it and the parent only reads the artifact it wrote.
+    """
+    if not TRAIN_SCRIPT.is_file():
+        print(f"  ERROR: {TRAIN_SCRIPT.name} not found", file=sys.stderr)
+        return False
+
+    cmd = [sys.executable, str(TRAIN_SCRIPT)]
+    if quick:
+        cmd.append("--quick")
+
+    print("=" * 70)
+    print("TRAINING - this runs once; later starts reuse the saved artifacts.")
+    print(f"  {' '.join(cmd)}")
+    print("=" * 70)
+
+    started = time.perf_counter()
+    try:
+        result = subprocess.run(cmd, cwd=str(BASE_DIR), check=False)
+    except KeyboardInterrupt:
+        print("\n  training interrupted", file=sys.stderr)
+        return False
+
+    if result.returncode != 0:
+        print(f"\n  training failed (exit {result.returncode})", file=sys.stderr)
+        return False
+
+    print(f"\n  training finished in {time.perf_counter() - started:.1f}s")
+    return True
+
+
+def ensure_artifacts(force: bool, quick: bool) -> bool:
+    """Train when asked to, or when there is nothing to serve."""
+    if force:
+        return run_training(quick)
+
+    if artifacts_present():
+        print(f"  model   {MODEL_PATH.relative_to(BASE_DIR)} "
+              f"({MODEL_PATH.stat().st_size / 1e6:.1f} MB)")
+        print(f"  metrics {METRICS_PATH.relative_to(BASE_DIR)}")
+        return True
+
+    missing = [p.name for p in (MODEL_PATH, METRICS_PATH) if not p.is_file()]
+    print(f"  missing artifact(s): {', '.join(missing)} - training now")
+    return run_training(quick)
+
+
+# --------------------------------------------------------------------------
+# Serving
+# --------------------------------------------------------------------------
+
+def open_browser_later(url: str, delay: float = 1.5) -> None:
+    def _open():
+        time.sleep(delay)
         try:
-            if is_ajax:
-                data = request.get_json(force=True)
-                n = float(data["N"])
-                p = float(data["P"])
-                k = float(data["K"])
-                temperature = float(data["temperature"])
-                humidity = float(data["humidity"])
-                ph = float(data["ph"])
-                rainfall = float(data["rainfall"])
-            else:
-                n = float(request.form["N"])
-                p = float(request.form["P"])
-                k = float(request.form["K"])
-                temperature = float(request.form["temperature"])
-                humidity = float(request.form["humidity"])
-                ph = float(request.form["ph"])
-                rainfall = float(request.form["rainfall"])
-        except (KeyError, TypeError, ValueError) as e:
-            app.logger.warning("Bad input: %s", e)
-            if is_ajax:
-                return jsonify({"error": "Invalid input values"}), 400
-            flash("❌ Invalid input values – check all fields.", "danger")
-            return render_template("predict.html")
+            webbrowser.open(url)
+        except Exception:
+            pass        # a headless box has no browser; never fail the server for it
+    threading.Thread(target=_open, daemon=True).start()
 
-        # --- Range validation ---
-        RANGES = {
-            "N": (0, 140), "P": (0, 145), "K": (0, 205),
-            "temperature": (0, 50), "humidity": (0, 100),
-            "ph": (0, 14), "rainfall": (0, 3000)
-        }
-        values = {
-            "N": n, "P": p, "K": k,
-            "temperature": temperature, "humidity": humidity,
-            "ph": ph, "rainfall": rainfall
-        }
-        try:
-            for field, (lo, hi) in RANGES.items():
-                validate_range(field, values[field], lo, hi)
-        except ValueError as e:
-            app.logger.warning("Range error: %s", e)
-            if is_ajax:
-                return jsonify({"error": str(e)}), 400
-            flash(f"❌ {str(e)}", "danger")
-            return render_template("predict.html")
 
-        # --- Model guard ---
-        if model is None:
-            app.logger.error("Prediction attempted but model not loaded")
-            if is_ajax:
-                return jsonify({"error": "Model unavailable"}), 503
-            flash("❌ Prediction model is currently unavailable.", "danger")
-            return render_template("predict.html")
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Start GREEN Intel (trains first if needed).",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--train", action="store_true", help="force a retrain before starting")
+    parser.add_argument("--train-only", action="store_true", help="retrain and exit without serving")
+    parser.add_argument("--quick", action="store_true", help="fast training profile (fewer CV repeats)")
+    parser.add_argument("--host", default="127.0.0.1", help="bind address (default 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=5000, help="port (default 5000)")
+    parser.add_argument("--no-browser", action="store_true", help="do not open a browser")
+    parser.add_argument("--debug", action="store_true", help="enable the Flask reloader (development only)")
+    args = parser.parse_args(argv)
 
-        # --- Inference ---
-        try:
-            features = np.array([[n, p, k, temperature, humidity, ph, rainfall]])
-            prediction = model.predict(features)[0]
-            confidence = 0.0
-            if hasattr(model, "predict_proba"):
-                confidence = float(max(model.predict_proba(features)[0])) * 100
-        except Exception as e:
-            app.logger.error("Inference failed: %s", e)
-            if is_ajax:
-                return jsonify({"error": "Prediction failed"}), 500
-            flash("❌ Prediction failed – please try again.", "danger")
-            return render_template("predict.html")
+    print("\n" + "=" * 70)
+    print("  GREEN Intel - crop recommendation")
+    print("=" * 70)
 
-        # --- Respond ---
-        if is_ajax:
-            return jsonify({
-                "prediction": str(prediction),
-                "confidence": round(confidence, 2)
-            })
-        # legacy full-page response
-        return render_template(
-            "predict.html",
-            prediction=prediction,
-            confidence=f"{confidence:.2f}",
-            form_data=request.form
-        )
+    # ---- artifacts ----
+    print("\n[1/3] Artifacts")
+    if not ensure_artifacts(force=args.train or args.train_only, quick=args.quick):
+        print("\nCannot start without a model. Fix the training error above and retry.",
+              file=sys.stderr)
+        return 1
 
-    # GET request
-    return render_template("predict.html")
+    if args.train_only:
+        print("\n--train-only: artifacts written, not serving.")
+        return 0
 
-# ---------- MODEL COMPARISON ----------
-@app.route("/supervised")
-def supervised():
-    return render_template(
-        "supervised.html",
-        accuracy_rf=99.39,
-        accuracy_svm=96.13,
-        accuracy_knn=97.05,
-        accuracy_dt=98.64,
-        accuracy_lr=94.77
-    )
+    # ---- configuration ----
+    print("\n[2/3] Configuration")
+    # A development default so `python app.py` works out of the box. Production
+    # runs through wsgi.py with APP_ENV=production, where greenintel.config
+    # refuses to start without a real SECRET_KEY and ADMIN_TOKEN.
+    os.environ.setdefault("APP_ENV", "development")
+    os.environ.setdefault("SECRET_KEY", "dev-only-insecure-key-do-not-deploy")
+    if args.debug:
+        os.environ["FLASK_DEBUG"] = "true"
+    print(f"  env   {os.environ['APP_ENV']}")
+    print(f"  debug {os.environ.get('FLASK_DEBUG', 'false')}")
 
-# ---------- ANALYSIS ----------
-@app.route("/analysis")
-def analysis():
-    return render_template("analysis.html")
+    from greenintel import __version__, create_app
+    from greenintel.extensions import model_service
 
-# ---------- CSV UPLOAD ----------
-@app.route("/upload", methods=["GET", "POST"])
-@limiter.limit("5 per minute")
-def upload():
-    if request.method == "POST":
-        file = request.files.get("file")
-        if not file or not allowed_file(file.filename):
-            flash("Please upload a valid CSV file.", "warning")
-            return render_template("upload.html")
+    app = create_app()
+    health = model_service.health()
 
-        filename = secure_filename(file.filename)
-        try:
-            df = pd.read_csv(file, nrows=10000)
-            if len(df) == 10000:
-                flash("Only first 10,000 rows processed due to file size.", "info")
+    if not health["model_loaded"]:
+        print(f"\n  WARNING: model did not load - {health.get('error')}", file=sys.stderr)
+        print("  The site will start but /predict will answer 503.", file=sys.stderr)
+    else:
+        print(f"  model {health['model_name']} - {health['n_classes']} classes")
+        if health.get("degraded"):
+            print(f"  NOTE  {health.get('degraded_reason')}")
 
-            df.columns = [c.lower().strip() for c in df.columns]
+    # ---- serve ----
+    url = f"http://{'127.0.0.1' if args.host == '0.0.0.0' else args.host}:{args.port}"
+    print(f"\n[3/3] Serving GREEN Intel {__version__}")
+    print(f"\n  ->  {url}")
+    print(f"     {url}/predict      recommendation + benchmark leaderboard")
+    print(f"     {url}/supervised   model comparison")
+    print(f"     {url}/analysis     exploratory charts")
+    print(f"     {url}/admin        alpha dashboard (dev: no token needed)")
+    print(f"     {url}/ready        readiness probe")
+    print("\n  Ctrl+C to stop.\n")
 
-            missing = set(app.config["REQUIRED_COLUMNS"]) - set(df.columns)
-            if missing:
-                flash(f"Missing columns: {', '.join(missing)}", "danger")
-                return render_template("upload.html")
+    if not args.no_browser and not args.debug:
+        # Skipped under --debug: the reloader spawns a second process and you
+        # would get two browser tabs.
+        open_browser_later(url + "/predict")
 
-            X = df[app.config["REQUIRED_COLUMNS"]]
-            predictions = model.predict(X)
+    try:
+        # Werkzeug's dev server, threaded so the leaderboard fetch does not
+        # queue behind the page request that triggered it. Not for production:
+        # wsgi.py + gunicorn (or waitress on Windows) is the deployment path.
+        app.run(host=args.host, port=args.port, debug=args.debug,
+                threaded=True, use_reloader=args.debug)
+    except KeyboardInterrupt:
+        print("\n  stopped.")
+    except OSError as exc:
+        print(f"\n  Could not bind {args.host}:{args.port} - {exc}", file=sys.stderr)
+        print(f"  Another process may be using it. Try: python app.py --port {args.port + 1}",
+              file=sys.stderr)
+        return 1
+    return 0
 
-            if hasattr(model, "predict_proba"):
-                probabilities = model.predict_proba(X).max(axis=1) * 100
-            else:
-                probabilities = [0] * len(X)
 
-            df["Predicted Crop"] = predictions
-            df["Confidence (%)"] = np.round(probabilities, 2)
-
-            table_html = df.to_html(classes="table table-striped table-bordered", index=False)
-            flash("File processed successfully!", "success")
-            return render_template("upload.html", table_html=table_html)
-
-        except pd.errors.EmptyDataError:
-            flash("Uploaded file is empty.", "danger")
-        except Exception as e:
-            app.logger.error("CSV processing error: %s", e)
-            flash("Error processing CSV file.", "danger")
-
-    return render_template("upload.html")
-
-# ---------- MSP DASHBOARD ----------
-@app.route("/msp")
-def msp():
-    return render_template("msp.html")
-
-# ---------- CUBE GALLERY ----------
-@app.route("/cube")
-def cube():
-    return render_template("front.html")
-
-# =========================
-# ERROR HANDLERS
-# =========================
-@app.errorhandler(404)
-def not_found(e):
-    # These referenced "404.html"/"500.html", which never existed in templates/.
-    # Every error therefore raised TemplateNotFound inside the handler and the
-    # user saw a bare "Internal Server Error" with the real cause lost.
-    return render_template("errors/404.html",
-                           title="Page not found",
-                           detail="That page does not exist."), 404
-
-@app.errorhandler(500)
-def internal_error(e):
-    app.logger.exception("Server error")
-    return render_template("errors/500.html",
-                           title="Something went wrong",
-                           detail="The error has been logged."), 500
-
-# =========================
-# RUN (only for development)
-# =========================
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=app.config["DEBUG"])
+    raise SystemExit(main())

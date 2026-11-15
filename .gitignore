@@ -28,6 +28,11 @@ Crop-Predictions-System-main/artifacts/
 # scikit-learn 1.5.0; kept on disk only as a fallback, not worth versioning.
 Crop-Predictions-System-main/model.pkl
 
+# Written to the project root by the last cell of Benchmark_12_Models.ipynb.
+# A build output, regenerable by rerunning that notebook, and a different
+# bundle schema from artifacts/crop_model.joblib (which train.py writes).
+Crop-Predictions-System-main/crop_model.joblib
+
 # Exact duplicate of the CSV next to it (10 MB of pure redundancy).
 *.csv.zip
 

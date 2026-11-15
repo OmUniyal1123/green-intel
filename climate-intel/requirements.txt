@@ -1,0 +1,17 @@
+# Pinned to the versions this benchmark was developed and verified against.
+# Scores are reproducible for a given seed only within a matching stack:
+# scikit-learn changes tree-splitting tie-breaks between minor versions.
+
+numpy==1.26.4
+pandas==3.0.2
+scikit-learn==1.8.0
+scipy==1.17.1
+xgboost==2.1.2
+
+matplotlib==3.10.9
+seaborn==0.13.2
+
+# Notebook execution only. Not needed to view index.html.
+nbformat==5.10.4
+nbconvert==7.16.4
+jupyter-client==8.6.2

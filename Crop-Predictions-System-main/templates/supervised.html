@@ -347,7 +347,10 @@
       "Decision Tree": "fas fa-chart-line text-primary",
       "KNN": "fas fa-street-view text-info",
       "SVM (RBF)": "fas fa-vector-square text-secondary",
-      "Logistic Regression": "fas fa-chart-simple text-dark"
+      "Logistic Regression": "fas fa-chart-simple text-dark",
+      "Ridge Classifier": "fas fa-ruler text-dark",
+      "XGBoost": "fas fa-bolt text-warning",
+      "CatBoost": "fas fa-cat text-warning"
     } %}
     {% set INSIGHTS = {
       "Random Forest": "Bagged trees; robust to noise and needs no feature scaling.",
@@ -355,7 +358,10 @@
       "Decision Tree": "Interpretable and fast, but a single tree overfits more readily.",
       "KNN": "Distance-based, so it is scaled inside a pipeline; cost is at predict time.",
       "SVM (RBF)": "Non-linear kernel; scaled inside the pipeline, which the earlier run omitted.",
-      "Logistic Regression": "Linear baseline. Needs max_iter high enough to converge."
+      "Logistic Regression": "Linear baseline. Needs max_iter high enough to converge.",
+      "Ridge Classifier": "Linear, no native probabilities; calibrated here so log loss is comparable.",
+      "XGBoost": "Gradient boosting. Needs integer labels, so it is wrapped in a label-encoding adapter.",
+      "CatBoost": "Ordered boosting. Slowest to fit here, but the best-calibrated probabilities."
     } %}
     <div class="card-custom card p-4 mb-5">
       <h4 class="mb-3"><i class="fas fa-trophy text-warning me-2"></i> Model Accuracy Leaderboard</h4>

@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Climate Intelligence — Benchmark Report</title>
+  <meta name="description"
+    content="Multi-modal ML benchmark over synthetic Indian climate observations: tabular instrument readings fused with meteorological bulletin text.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap"
+    rel="stylesheet">
+
+  <style>
+    /* ===================================================================
+       Design language
+
+       Editorial, not "AI dashboard". The rules this file follows:
+         - One display serif, one grotesque. No third family.
+         - Colour is structural, never decorative. Terracotta means heat,
+           teal means water, amber means "read this caveat".
+         - Hairlines and whitespace do the dividing. No boxes inside boxes.
+         - Motion is a response to the pointer, never ambient. Nothing
+           loops, pulses or drifts on its own.
+       =================================================================== */
+
+    :root {
+      --void: #0a0b0e;
+      --ink-1: #101218;
+      --ink-2: #15181f;
+      --ink-3: #1b1f27;
+      --rule: #23272f;
+      --rule-soft: #191c23;
+
+      --text: #efe9dd;
+      --text-dim: #9b958a;
+      --text-faint: #65605a;
+
+      --terracotta: #cf6b43;
+      --teal: #5d93a8;
+      --amber: #c99a4e;
+      --sage: #7fa37a;
+      --rose: #b4607a;
+
+      --serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+      --sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+      --gutter: clamp(20px, 5vw, 72px);
+      --maxw: 1200px;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      background: var(--void);
+      color: var(--text);
+      font-family: var(--sans);
+      font-weight: 300;
+      font-size: 15px;
+      line-height: 1.65;
+      letter-spacing: 0.005em;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* A single, very low-contrast field wash. Static: it does not animate. */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(1100px 620px at 18% -8%, rgba(207, 107, 67, 0.055), transparent 62%),
+        radial-gradient(900px 560px at 88% 6%, rgba(93, 147, 168, 0.045), transparent 60%);
+    }
+
+    .shell {
+      position: relative;
+      z-index: 1;
+      max-width: var(--maxw);
+      margin: 0 auto;
+      padding: 0 var(--gutter) 120px;
+    }
+
+    /* ---------- type scale ---------- */
+
+    .eyebrow {
+      font-size: 0.665rem;
+      font-weight: 600;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--text-faint);
+    }
+
+    h1 {
+      font-family: var(--serif);
+      font-weight: 400;
+      font-size: clamp(2.9rem, 7.2vw, 5.4rem);
+      line-height: 0.98;
+      letter-spacing: -0.021em;
+      margin: 0.22em 0 0;
+    }
+
+    h1 em {
+      font-style: italic;
+      color: var(--terracotta);
+    }
+
+    h2 {
+      font-family: var(--serif);
+      font-weight: 400;
+      font-size: clamp(1.6rem, 3vw, 2.3rem);
+      line-height: 1.12;
+      letter-spacing: -0.012em;
+      margin: 0;
+    }
+
+    h3 {
+      font-family: var(--sans);
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.17em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      margin: 0 0 18px;
+    }
+
+    .dek {
+      font-size: clamp(1rem, 1.5vw, 1.18rem);
+      line-height: 1.6;
+      color: var(--text-dim);
+      max-width: 60ch;
+      margin: 26px 0 0;
+      font-weight: 300;
+    }
+
+    .num {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+    }
+
+    a {
+      color: var(--teal);
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+
+    code {
+      font-family: ui-monospace, "SF Mono", Consolas, monospace;
+      font-size: 0.86em;
+      color: var(--amber);
+      background: rgba(201, 154, 78, 0.08);
+      padding: 1px 5px;
+      border-radius: 3px;
+    }
+
+    /* ---------- masthead ---------- */
+
+    header.masthead {
+      padding: clamp(56px, 9vw, 104px) 0 0;
+    }
+
+    .rule-top {
+      height: 1px;
+      background: linear-gradient(90deg, var(--terracotta), var(--rule) 22%, var(--rule) 78%, var(--teal));
+      opacity: 0.55;
+      margin-bottom: 30px;
+    }
+
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 34px;
+      margin-top: 44px;
+      padding-top: 20px;
+      border-top: 1px solid var(--rule-soft);
+    }
+
+    .meta-item {
+      padding: 7px 0;
+    }
+
+    .meta-item .k {
+      font-size: 0.61rem;
+      letter-spacing: 0.17em;
+      text-transform: uppercase;
+      color: var(--text-faint);
+      display: block;
+    }
+
+    .meta-item .v {
+      font-size: 0.86rem;
+      color: var(--text-dim);
+    }
+
+    /* ---------- section rhythm ---------- */
+
+    section {
+      margin-top: clamp(64px, 9vw, 108px);
+    }
+
+    .sec-head {
+      display: flex;
+      align-items: baseline;
+      gap: 18px;
+      margin-bottom: 30px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--rule-soft);
+    }
+
+    .sec-head .idx {
+      font-family: var(--serif);
+      font-size: 0.95rem;
+      color: var(--terracotta);
+      opacity: 0.8;
+    }
+
+    .sec-note {
+      color: var(--text-dim);
+      max-width: 68ch;
+      margin: -12px 0 30px;
+      font-size: 0.93rem;
+    }
+
+    /* ---------- verdict figures ---------- */
+
+    .verdict {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 1px;
+      background: var(--rule-soft);
+      border: 1px solid var(--rule-soft);
+    }
+
+    .fig {
+      background: var(--void);
+      padding: 28px 24px 26px;
+    }
+
+    .fig .k {
+      font-size: 0.61rem;
+      letter-spacing: 0.17em;
+      text-transform: uppercase;
+      color: var(--text-faint);
+    }
+
+    .fig .v {
+      font-family: var(--serif);
+      font-size: clamp(2.3rem, 4.3vw, 3.3rem);
+      line-height: 1;
+      margin: 14px 0 8px;
+      letter-spacing: -0.015em;
+    }
+
+    .fig .sub {
+      font-size: 0.78rem;
+      color: var(--text-dim);
+    }
+
+    .fig.accent-heat .v {
+      color: var(--terracotta);
+    }
+
+    .fig.accent-water .v {
+      color: var(--teal);
+    }
+
+    .fig.accent-amber .v {
+      color: var(--amber);
+    }
+
+    /* ---------- caveat callout ---------- */
+
+    .callout {
+      border: 1px solid rgba(201, 154, 78, 0.3);
+      border-left: 2px solid var(--amber);
+      background: linear-gradient(180deg, rgba(201, 154, 78, 0.055), rgba(201, 154, 78, 0.015));
+      padding: 26px 30px;
+    }
+
+    .callout .tag {
+      font-size: 0.61rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--amber);
+      font-weight: 600;
+    }
+
+    .callout p {
+      margin: 12px 0 0;
+      color: var(--text-dim);
+      max-width: 76ch;
+    }
+
+    .callout strong {
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    /* ---------- tables ---------- */
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+
+    th {
+      text-align: left;
+      font-size: 0.6rem;
+      font-weight: 600;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--text-faint);
+      padding: 0 16px 12px 0;
+      border-bottom: 1px solid var(--rule);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 15px 16px 15px 0;
+      border-bottom: 1px solid var(--rule-soft);
+      vertical-align: middle;
+    }
+
+    tbody tr:hover td {
+      background: rgba(255, 255, 255, 0.016);
+    }
+
+    .model-cell {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-weight: 500;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .swatch {
+      width: 3px;
+      height: 22px;
+      border-radius: 1px;
+      flex: none;
+    }
+
+    .best-pip {
+      font-size: 0.56rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--void);
+      background: var(--sage);
+      padding: 2px 6px;
+      border-radius: 2px;
+      font-weight: 700;
+    }
+
+    .sd {
+      color: var(--text-faint);
+      font-size: 0.78em;
+    }
+
+    /* inline proportional bar inside a cell */
+    .meter {
+      position: relative;
+      height: 4px;
+      background: var(--ink-3);
+      border-radius: 2px;
+      overflow: hidden;
+      min-width: 90px;
+      margin-top: 7px;
+    }
+
+    .meter span {
+      position: absolute;
+      inset: 0 auto 0 0;
+      border-radius: 2px;
+      transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* ---------- tilt cards ---------- */
+
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(258px, 1fr));
+      gap: 16px;
+    }
+
+    .tilt {
+      position: relative;
+      background: linear-gradient(165deg, var(--ink-2), var(--ink-1));
+      border: 1px solid var(--rule);
+      padding: 24px 22px 22px;
+      transform-style: preserve-3d;
+      transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 0.3s ease, box-shadow 0.4s ease;
+      will-change: transform;
+    }
+
+    /* The pointer-tracked sheen. Driven by --mx/--my, which JS writes on
+       mousemove; with no pointer it simply never appears. */
+    .tilt::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+      background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%),
+          rgba(255, 255, 255, 0.055), transparent 42%);
+      pointer-events: none;
+    }
+
+    .tilt:hover::before {
+      opacity: 1;
+    }
+
+    .tilt:hover {
+      border-color: #30353f;
+      box-shadow: 0 22px 48px -26px rgba(0, 0, 0, 0.9);
+    }
+
+    .tilt .layer {
+      transform: translateZ(26px);
+    }
+
+    .zone-code {
+      font-family: var(--serif);
+      font-size: 0.95rem;
+      letter-spacing: 0.1em;
+      color: var(--terracotta);
+    }
+
+    .zone-name {
+      font-family: var(--serif);
+      font-size: 1.42rem;
+      line-height: 1.15;
+      margin: 5px 0 16px;
+      letter-spacing: -0.008em;
+    }
+
+    .zone-rows {
+      display: grid;
+      gap: 9px;
+      padding-top: 15px;
+      border-top: 1px solid var(--rule-soft);
+    }
+
+    .zone-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 0.79rem;
+      gap: 12px;
+    }
+
+    .zone-row .k {
+      color: var(--text-faint);
+      letter-spacing: 0.04em;
+    }
+
+    .zone-row .v {
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    /* ---------- two-column attribution ---------- */
+
+    .split {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 44px;
+    }
+
+    .bar-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px 14px;
+      align-items: baseline;
+      margin-bottom: 13px;
+    }
+
+    .bar-row .lbl {
+      font-size: 0.8rem;
+      color: var(--text-dim);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .bar-row .val {
+      font-size: 0.74rem;
+      color: var(--text-faint);
+    }
+
+    .bar-track {
+      grid-column: 1 / -1;
+      height: 3px;
+      background: var(--ink-3);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .bar-track span {
+      display: block;
+      height: 100%;
+      border-radius: 2px;
+      transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* ---------- ablation ---------- */
+
+    .abl-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 16px;
+    }
+
+    .abl-card {
+      border: 1px solid var(--rule);
+      background: var(--ink-1);
+      padding: 22px 20px;
+    }
+
+    .abl-model {
+      font-weight: 600;
+      font-size: 0.88rem;
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .abl-line {
+      display: grid;
+      grid-template-columns: 62px 1fr 48px;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 9px;
+      font-size: 0.73rem;
+    }
+
+    .abl-line .mode {
+      color: var(--text-faint);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      font-size: 0.6rem;
+    }
+
+    .abl-line .score {
+      text-align: right;
+      color: var(--text-dim);
+    }
+
+    .abl-delta {
+      margin-top: 14px;
+      padding-top: 13px;
+      border-top: 1px solid var(--rule-soft);
+      font-size: 0.74rem;
+      color: var(--text-dim);
+    }
+
+    .abl-delta b {
+      font-weight: 600;
+    }
+
+    .pos {
+      color: var(--sage);
+    }
+
+    .neg {
+      color: var(--rose);
+    }
+
+    /* ---------- figures from the notebook ---------- */
+
+    .plate {
+      border: 1px solid var(--rule);
+      background: #fff;
+      margin-bottom: 14px;
+    }
+
+    .plate img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .plate-cap {
+      background: var(--ink-1);
+      border-top: 1px solid var(--rule);
+      padding: 11px 16px;
+      font-size: 0.75rem;
+      color: var(--text-dim);
+    }
+
+    /* ---------- limitations ---------- */
+
+    .limits {
+      counter-reset: lim;
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      gap: 18px;
+    }
+
+    .limits li {
+      counter-increment: lim;
+      position: relative;
+      padding-left: 40px;
+      color: var(--text-dim);
+      max-width: 82ch;
+      font-size: 0.92rem;
+    }
+
+    .limits li::before {
+      content: counter(lim, decimal-leading-zero);
+      position: absolute;
+      left: 0;
+      top: 1px;
+      font-family: var(--serif);
+      font-size: 0.86rem;
+      color: var(--terracotta);
+      opacity: 0.85;
+    }
+
+    footer {
+      margin-top: clamp(68px, 9vw, 110px);
+      padding-top: 26px;
+      border-top: 1px solid var(--rule-soft);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 16px;
+      font-size: 0.76rem;
+      color: var(--text-faint);
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--sage);
+      flex: none;
+    }
+
+    .dot.stale {
+      background: var(--amber);
+    }
+
+    @media (max-width: 640px) {
+      .meta-strip {
+        gap: 0 22px;
+      }
+
+      td,
+      th {
+        padding-right: 12px;
+      }
+    }
+
+    /* Honour the OS setting: no tilt, no transitions. */
+    @media (prefers-reduced-motion: reduce) {
+
+      *,
+      *::before,
+      *::after {
+        transition: none !important;
+        animation: none !important;
+      }
+
+      .tilt {
+        transform: none !important;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="shell">
+
+    <!-- ============================ MASTHEAD ============================ -->
+    <header class="masthead">
+      <div class="rule-top"></div>
+      <p class="eyebrow">Enterprise Climate Intelligence · Benchmark Report</p>
+      <h1>Multi-modal rainfall<br>regression, <em>measured honestly</em></h1>
+      <p class="dek">
+        Four regressors over seven Indian agro-climatic zones, fusing tabular instrument
+        readings with TF-IDF vectors drawn from a meteorological bulletin corpus. Every
+        figure on this page is read from <code>results.json</code> — the export of the last
+        <code>benchmark.ipynb</code> run. Nothing here is typed in by hand.
+      </p>
+
+      <div class="meta-strip">
+        <div class="meta-item"><span class="k">Last run</span><span class="v num" data-bind="generated">—</span></div>
+        <div class="meta-item"><span class="k">Protocol</span><span class="v" data-bind="protocol">—</span></div>
+        <div class="meta-item"><span class="k">Seed</span><span class="v num" data-bind="seed">—</span></div>
+        <div class="meta-item"><span class="k">Observations</span><span class="v num" data-bind="rows">—</span></div>
+        <div class="meta-item"><span class="k">Compute</span><span class="v num" data-bind="runtime">—</span></div>
+      </div>
+    </header>
+
+    <!-- ============================ VERDICT ============================ -->
+    <section aria-labelledby="verdict-h">
+      <h2 id="verdict-h" class="sr-only" style="position:absolute;left:-9999px">Headline results</h2>
+      <div class="verdict">
+        <div class="fig accent-water">
+          <span class="k">Best R² (fused)</span>
+          <div class="v num" data-bind="bestR2">—</div>
+          <span class="sub" data-bind="bestModel">—</span>
+        </div>
+        <div class="fig">
+          <span class="k">RMSE</span>
+          <div class="v num" data-bind="bestRmse">—</div>
+          <span class="sub">millimetres, 5-fold mean</span>
+        </div>
+        <div class="fig accent-heat">
+          <span class="k">Fusion gain</span>
+          <div class="v num" data-bind="fusionGain">—</div>
+          <span class="sub">R² added by text over tabular</span>
+        </div>
+        <div class="fig accent-amber">
+          <span class="k">Text-only R²</span>
+          <div class="v num" data-bind="textOnly">—</div>
+          <span class="sub">bulletins, no instruments</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ CAVEAT ============================ -->
+    <section>
+      <div class="callout">
+        <span class="tag">Read this before quoting a number</span>
+        <p>
+          Every observation is <strong>synthetic</strong>. No measured station data was used,
+          and nothing here describes real Indian climate.
+        </p>
+        <p>
+          More importantly: the bulletin corpus is generated from the same latent state that
+          generates the rainfall target, so <strong>the text modality leaks by construction</strong>.
+          A text-only model reaching R² <span class="num" data-bind="textOnlyInline">—</span> with no
+          instrument readings at all is not meteorological skill — it is a model reading our own
+          template table back to us. The honest comparison on this page is
+          <strong>fused versus tabular</strong>, and that gain is a fraction of the headline.
+        </p>
+        <p>
+          The brief's windows — 45–50 °C summer maxima, 2000–3000 mm annual rainfall — are
+          <strong>extreme tails</strong>, not the distribution of Indian conditions. Both are
+          enforced exactly; neither is representative.
+        </p>
+      </div>
+    </section>
+
+    <!-- ============================ LEADERBOARD ============================ -->
+    <section>
+      <div class="sec-head">
+        <span class="idx">01</span>
+        <h2>Leaderboard</h2>
+      </div>
+      <p class="sec-note">
+        Fused multi-modal features, 5-fold cross-validation. Spread matters more than rank:
+        where two models sit inside one standard deviation of each other, the ordering is noise.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th>RMSE (mm)</th>
+              <th>MAE (mm)</th>
+              <th>R²</th>
+              <th>Fit time</th>
+            </tr>
+          </thead>
+          <tbody data-bind="leaderboard"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============================ ABLATION ============================ -->
+    <section>
+      <div class="sec-head">
+        <span class="idx">02</span>
+        <h2>Does the text actually help?</h2>
+      </div>
+      <p class="sec-note">
+        Each model trained three times: tabular only, text only, and fused. The
+        <em>tabular → fused</em> delta is the only defensible measure of what the text
+        contributes. The text-only bar is the size of the leak.
+      </p>
+      <div class="abl-grid" data-bind="ablation"></div>
+    </section>
+
+    <!-- ============================ REGIONS ============================ -->
+    <section>
+      <div class="sec-head">
+        <span class="idx">03</span>
+        <h2>Regional benchmark</h2>
+      </div>
+      <p class="sec-note">
+        Out-of-fold error per agro-climatic zone, from the winning model. Absolute error tracks
+        rainfall volume — wetter zones carry more millimetres of error for the same relative skill.
+      </p>
+      <div class="card-grid" data-bind="regions"></div>
+    </section>
+
+    <!-- ============================ ATTRIBUTION ============================ -->
+    <section>
+      <div class="sec-head">
+        <span class="idx">04</span>
+        <h2>Feature attribution</h2>
+      </div>
+      <p class="sec-note">
+        Split into two blocks because they are not comparable on one axis: a TF-IDF token
+        competes with 249 siblings, a scaled numeric column competes with eight.
+      </p>
+      <div class="split">
+        <div>
+          <h3>Tabular features</h3>
+          <div data-bind="fiNumeric"></div>
+        </div>
+        <div>
+          <h3>TF-IDF tokens</h3>
+          <div data-bind="fiText"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ CV CONTROL ============================ -->
+    <section>
+      <div class="sec-head">
+        <span class="idx">05</span>
+        <h2>Validation control</h2>
+      </div>
+      <p class="sec-note">
+        Monthly rows from one station-year share an annual rainfall budget. If that coupling is
+        strong, a random split leaks siblings across the fold boundary. Re-running the winner
+        under <code>GroupKFold</code> over station-years is the check.
+      </p>
+      <div class="verdict">
+        <div class="fig">
+          <span class="k">Random K-fold</span>
+          <div class="v num" data-bind="randomR2">—</div>
+          <span class="sub">R², shuffled split</span>
+        </div>
+        <div class="fig">
+          <span class="k">Grouped K-fold</span>
+          <div class="v num" data-bind="groupedR2">—</div>
+          <span class="sub">R², split by station-year</span>
+        </div>
+        <div class="fig">
+          <span class="k">Optimism</span>
+          <div class="v num" data-bind="optimism">—</div>
+          <span class="sub" data-bind="optimismNote">—</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ PLATES ============================ -->
+    <section>
+      <div class="sec-head">
+        <span class="idx">06</span>
+        <h2>Diagnostics</h2>
+      </div>
+      <p class="sec-note">
+        Rendered by the notebook at publication settings. Present once
+        <code>benchmark.ipynb</code> has been run.
+      </p>
+      <div data-bind="plates"></div>
+    </section>
+
+    <!-- ============================ LIMITATIONS ============================ -->
+    <section>
+      <div class="sec-head">
+        <span class="idx">07</span>
+        <h2>Limitations</h2>
+      </div>
+      <ol class="limits" data-bind="caveats"></ol>
+    </section>
+
+    <footer>
+      <span class="status"><span class="dot" id="src-dot"></span><span id="src-label">loading…</span></span>
+      <span>Instrument Serif · Plus Jakarta Sans — synthetic data, no measured observations</span>
+    </footer>
+  </div>
+
+  <script>
+    'use strict';
+
+    /* ===================================================================
+       Measured fallback.
+
+       These are the real outputs of a benchmark.ipynb run (seed 20240501),
+       embedded so the page is readable straight off the filesystem where
+       fetch() cannot reach results.json. When the file IS reachable it wins,
+       and the footer says which source is in use. Nothing here is invented:
+       if you change the pipeline, rerun the notebook and this gets replaced.
+       =================================================================== */
+    const FALLBACK = {
+      generated_at: "2026-11-15T16:17:02+00:00",
+      seed: 20240501,
+      runtime_seconds: 96.67,
+      protocol: "5-fold cross-validation, shuffled, seed 20240501",
+      best_model: "XGBoost",
+      dataset: {
+        rows: 3360, regions: 7, stations: 28, years: [2015, 2024],
+        target: "rainfall_mm", numeric_features: 9, categorical_features: 2,
+        tfidf_max_features: 250, text_noise_rate: 0.22,
+        annual_rain_mm: [1999.98, 3000.01], summer_peak_c: [45.0, 50.0],
+        target_mean_mm: 208.91, target_std_mm: 241.05
+      },
+      leaderboard: [
+        { model: "XGBoost", rmse_mean: 57.7645, rmse_std: 3.1173, mae_mean: 34.5755, r2_mean: 0.9424, r2_std: 0.0030, fit_seconds: 2.86 },
+        { model: "Random Forest", rmse_mean: 58.2162, rmse_std: 3.3681, mae_mean: 35.1788, r2_mean: 0.9415, r2_std: 0.0044, fit_seconds: 3.60 },
+        { model: "Ridge", rmse_mean: 86.0105, rmse_std: 3.4318, mae_mean: 58.6910, r2_mean: 0.8722, r2_std: 0.0075, fit_seconds: 0.13 },
+        { model: "SVR (RBF)", rmse_mean: 98.5894, rmse_std: 7.0249, mae_mean: 54.5138, r2_mean: 0.8324, r2_std: 0.0129, fit_seconds: 1.15 }
+      ],
+      ablation: {
+        tabular: [
+          { model: "Ridge", r2_mean: 0.8416 }, { model: "SVR (RBF)", r2_mean: 0.8353 },
+          { model: "Random Forest", r2_mean: 0.9042 }, { model: "XGBoost", r2_mean: 0.8931 }
+        ],
+        text: [
+          { model: "Ridge", r2_mean: 0.6555 }, { model: "SVR (RBF)", r2_mean: 0.1392 },
+          { model: "Random Forest", r2_mean: 0.7294 }, { model: "XGBoost", r2_mean: 0.7362 }
+        ],
+        fused: [
+          { model: "Ridge", r2_mean: 0.8722 }, { model: "SVR (RBF)", r2_mean: 0.8324 },
+          { model: "Random Forest", r2_mean: 0.9415 }, { model: "XGBoost", r2_mean: 0.9424 }
+        ]
+      },
+      cv_control: {
+        random_r2: 0.9424, grouped_r2: 0.9416,
+        random_rmse: 57.7645, grouped_rmse: 58.128, optimism_r2: 0.0008
+      },
+      feature_importance: {
+        kind: "gain/impurity", model: "XGBoost", text_block_share: 0.3326,
+        numeric: [
+          { feature: "season_Monsoon", score: 0.3987 }, { feature: "soil_moisture_pct", score: 0.2214 },
+          { feature: "region_Coastal West", score: 0.0082 }, { feature: "region_Northeast Hills", score: 0.0059 },
+          { feature: "relative_humidity_pct", score: 0.0053 }, { feature: "region_Thar Arid Belt", score: 0.0040 },
+          { feature: "month", score: 0.0036 }, { feature: "cloud_cover_pct", score: 0.0034 }
+        ],
+        text: [
+          { feature: "heavy", score: 0.0501 }, { feature: "light rainfall", score: 0.0135 },
+          { feature: "field units", score: 0.0099 }, { feature: "intermittent light", score: 0.0098 },
+          { feature: "convective", score: 0.0095 }, { feature: "monsoon", score: 0.0092 },
+          { feature: "accompanying convective", score: 0.0090 }, { feature: "accompanying", score: 0.0077 }
+        ]
+      },
+      regional: [
+        { region: "Thar Arid Belt", code: "THR", n_obs: 480, rmse: 35.635, mae: 23.406, r2: 0.971, mean_annual_rain_mm: 2053.45, summer_peak_c: 50.0 },
+        { region: "Northern Plains", code: "NPL", n_obs: 480, rmse: 42.025, mae: 27.687, r2: 0.961, mean_annual_rain_mm: 2233.98, summer_peak_c: 50.0 },
+        { region: "Deccan Plateau", code: "DEC", n_obs: 480, rmse: 44.514, mae: 30.626, r2: 0.954, mean_annual_rain_mm: 2390.30, summer_peak_c: 47.5 },
+        { region: "Himalayan Foothill", code: "HFH", n_obs: 480, rmse: 47.253, mae: 32.650, r2: 0.953, mean_annual_rain_mm: 2529.80, summer_peak_c: 46.0 },
+        { region: "Northeast Hills", code: "NEH", n_obs: 480, rmse: 64.934, mae: 43.473, r2: 0.928, mean_annual_rain_mm: 2917.83, summer_peak_c: 46.0 },
+        { region: "Eastern Gangetic", code: "EGP", n_obs: 480, rmse: 67.387, mae: 38.856, r2: 0.933, mean_annual_rain_mm: 2639.68, summer_peak_c: 48.0 },
+        { region: "Coastal West", code: "CWS", n_obs: 480, rmse: 86.046, mae: 45.332, r2: 0.924, mean_annual_rain_mm: 2783.37, summer_peak_c: 46.5 }
+      ],
+      figures: {
+        model_comparison: "assets/model_comparison.png",
+        ablation: "assets/ablation.png",
+        actual_vs_predicted: "assets/actual_vs_predicted.png",
+        feature_importance: "assets/feature_importance.png",
+        regional: "assets/regional_performance.png"
+      },
+      caveats: [
+        "Every observation in this benchmark is synthetic. No measured Indian station data was used, and no number here describes real climate.",
+        "The bulletin corpus is generated from the same latent state as the rainfall target, so text-only scores measure template leakage, not meteorological skill. The ablation panel exists to make that visible.",
+        "Summer maxima are pinned to 45-50 C and annual rainfall to 2000-3000 mm because the specification asked for those windows. Both are extreme-tail values, not the distribution of Indian conditions.",
+        "Hyperparameters are fixed, not searched. Scores are therefore default-configuration baselines and no nested CV is required."
+      ]
+    };
+
+    const MODEL_COLOR = {
+      "XGBoost": "var(--terracotta)",
+      "Random Forest": "var(--teal)",
+      "Ridge": "var(--sage)",
+      "SVR (RBF)": "var(--amber)"
+    };
+
+    const PLATE_CAPTIONS = {
+      model_comparison: "Model comparison — fused features, bars are fold means, whiskers 1 SD.",
+      ablation: "Modality ablation — a text-only score far above zero is leakage, not skill.",
+      actual_vs_predicted: "Out-of-fold fit, residuals, and monsoon-cycle tracking.",
+      feature_importance: "Attribution split by block: tabular columns against TF-IDF tokens.",
+      regional: "Per-zone error against regional rainfall volume."
+    };
+
+    /* ---------- small helpers ---------- */
+    const $ = (sel, root) => (root || document).querySelector(sel);
+    const bind = (name) => document.querySelector(`[data-bind="${name}"]`);
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const fmt = (n, d = 2) => Number(n).toFixed(d);
+    const setText = (name, value) => { const el = bind(name); if (el) el.textContent = value; };
+
+    function fmtDate(iso) {
+      try {
+        return new Date(iso).toLocaleString(undefined, {
+          year: 'numeric', month: 'short', day: '2-digit',
+          hour: '2-digit', minute: '2-digit'
+        });
+      } catch (_) { return iso; }
+    }
+
+    /* ---------- render ---------- */
+
+    function render(data) {
+      const d = data.dataset || {};
+      const board = data.leaderboard || [];
+      const best = board[0] || {};
+      const abl = data.ablation || {};
+
+      const byModel = (list, model) => (list || []).find(r => r.model === model) || {};
+      const bestTab = byModel(abl.tabular, data.best_model).r2_mean;
+      const bestFused = byModel(abl.fused, data.best_model).r2_mean;
+      const bestText = byModel(abl.text, data.best_model).r2_mean;
+      const gain = (bestFused != null && bestTab != null) ? bestFused - bestTab : null;
+
+      // --- masthead ---
+      setText('generated', fmtDate(data.generated_at));
+      setText('protocol', data.protocol || '—');
+      setText('seed', data.seed);
+      setText('rows', `${(d.rows || 0).toLocaleString()} across ${d.regions || 0} zones`);
+      setText('runtime', `${fmt(data.runtime_seconds, 1)} s`);
+
+      // --- verdict ---
+      setText('bestR2', best.r2_mean != null ? fmt(best.r2_mean, 4) : '—');
+      setText('bestModel', `${data.best_model || '—'} · ±${fmt(best.r2_std, 4)} across folds`);
+      setText('bestRmse', best.rmse_mean != null ? fmt(best.rmse_mean, 1) : '—');
+      setText('fusionGain', gain != null ? `${gain >= 0 ? '+' : ''}${fmt(gain, 4)}` : '—');
+      setText('textOnly', bestText != null ? fmt(bestText, 3) : '—');
+      setText('textOnlyInline', bestText != null ? `≈ ${fmt(bestText, 2)}` : '—');
+
+      // --- leaderboard ---
+      const tbody = bind('leaderboard');
+      if (tbody) {
+        const maxRmse = Math.max(...board.map(r => r.rmse_mean));
+        tbody.innerHTML = board.map((r, i) => {
+          const color = MODEL_COLOR[r.model] || 'var(--text-dim)';
+          const w = (r.rmse_mean / maxRmse) * 100;
+          const r2w = r.r2_mean * 100;
+          return `<tr>
+            <td><span class="model-cell">
+              <span class="swatch" style="background:${color}"></span>${esc(r.model)}
+              ${i === 0 ? '<span class="best-pip">best</span>' : ''}
+            </span></td>
+            <td><span class="num">${fmt(r.rmse_mean, 2)}</span>
+                <span class="sd num"> ±${fmt(r.rmse_std, 2)}</span>
+                <div class="meter"><span style="width:${w}%;background:${color}"></span></div></td>
+            <td class="num">${fmt(r.mae_mean, 2)}</td>
+            <td><span class="num">${fmt(r.r2_mean, 4)}</span>
+                <span class="sd num"> ±${fmt(r.r2_std, 4)}</span>
+                <div class="meter"><span style="width:${r2w}%;background:${color}"></span></div></td>
+            <td class="num">${fmt(r.fit_seconds, 2)} s</td>
+          </tr>`;
+        }).join('');
+      }
+
+      // --- ablation ---
+      const ablWrap = bind('ablation');
+      if (ablWrap) {
+        const models = (abl.fused || []).map(r => r.model);
+        ablWrap.innerHTML = models.map(m => {
+          const color = MODEL_COLOR[m] || 'var(--text-dim)';
+          const t = byModel(abl.tabular, m).r2_mean || 0;
+          const x = byModel(abl.text, m).r2_mean || 0;
+          const f = byModel(abl.fused, m).r2_mean || 0;
+          const delta = f - t;
+          const line = (label, val, col) => `
+            <div class="abl-line">
+              <span class="mode">${label}</span>
+              <span class="bar-track"><span style="width:${Math.max(val, 0) * 100}%;background:${col}"></span></span>
+              <span class="score num">${fmt(val, 3)}</span>
+            </div>`;
+          return `<div class="abl-card">
+            <div class="abl-model"><span class="swatch" style="background:${color}"></span>${esc(m)}</div>
+            ${line('tabular', t, 'var(--teal)')}
+            ${line('text', x, 'var(--amber)')}
+            ${line('fused', f, color)}
+            <div class="abl-delta">
+              Fusion gain <b class="${delta >= 0 ? 'pos' : 'neg'} num">${delta >= 0 ? '+' : ''}${fmt(delta, 4)}</b> R²
+            </div>
+          </div>`;
+        }).join('');
+      }
+
+      // --- regional tilt cards ---
+      const regWrap = bind('regions');
+      if (regWrap) {
+        regWrap.innerHTML = (data.regional || []).map(r => `
+          <article class="tilt">
+            <div class="layer">
+              <div class="zone-code">${esc(r.code)}</div>
+              <div class="zone-name">${esc(r.region)}</div>
+              <div class="zone-rows">
+                <div class="zone-row"><span class="k">RMSE</span><span class="v num">${fmt(r.rmse, 1)} mm</span></div>
+                <div class="zone-row"><span class="k">MAE</span><span class="v num">${fmt(r.mae, 1)} mm</span></div>
+                <div class="zone-row"><span class="k">R²</span><span class="v num">${fmt(r.r2, 3)}</span></div>
+                <div class="zone-row"><span class="k">Annual rain</span><span class="v num">${fmt(r.mean_annual_rain_mm, 0)} mm</span></div>
+                <div class="zone-row"><span class="k">Summer peak</span><span class="v num">${fmt(r.summer_peak_c, 1)} °C</span></div>
+                <div class="zone-row"><span class="k">Observations</span><span class="v num">${r.n_obs}</span></div>
+              </div>
+            </div>
+          </article>`).join('');
+        attachTilt();
+      }
+
+      // --- feature attribution ---
+      const fi = data.feature_importance || {};
+      const bars = (rows, color) => {
+        if (!rows || !rows.length) return '<p class="sec-note">No attribution available.</p>';
+        const max = Math.max(...rows.map(r => r.score));
+        return rows.map(r => `
+          <div class="bar-row">
+            <span class="lbl" title="${esc(r.feature)}">${esc(r.feature)}</span>
+            <span class="val num">${(r.score * 100).toFixed(2)}%</span>
+            <span class="bar-track"><span style="width:${(r.score / max) * 100}%;background:${color}"></span></span>
+          </div>`).join('');
+      };
+      const fin = bind('fiNumeric');
+      const fit = bind('fiText');
+      if (fin) fin.innerHTML = bars(fi.numeric, 'var(--teal)');
+      if (fit) {
+        fit.innerHTML = bars(fi.text, 'var(--terracotta)') +
+          `<p class="sec-note" style="margin-top:18px">The text block holds
+           <span class="num">${fmt((fi.text_block_share || 0) * 100, 1)}%</span>
+           of total importance — that share is the leak, quantified.</p>`;
+      }
+
+      // --- cv control ---
+      const cv = data.cv_control || {};
+      setText('randomR2', cv.random_r2 != null ? fmt(cv.random_r2, 4) : '—');
+      setText('groupedR2', cv.grouped_r2 != null ? fmt(cv.grouped_r2, 4) : '—');
+      setText('optimism', cv.optimism_r2 != null
+        ? `${cv.optimism_r2 >= 0 ? '+' : ''}${fmt(cv.optimism_r2, 4)}` : '—');
+      setText('optimismNote', Math.abs(cv.optimism_r2 || 0) < 0.01
+        ? 'negligible — the random split is safe here'
+        : 'the random split is optimistic');
+
+      // --- plates ---
+      const plates = bind('plates');
+      if (plates) {
+        const figs = data.figures || {};
+        const order = ['model_comparison', 'ablation', 'actual_vs_predicted',
+          'feature_importance', 'regional'];
+        plates.innerHTML = order.filter(k => figs[k]).map(k => `
+          <figure class="plate" style="margin:0 0 14px">
+            <img src="${esc(String(figs[k]).replace(/\\/g, '/'))}" alt="${esc(PLATE_CAPTIONS[k] || k)}" loading="lazy">
+            <figcaption class="plate-cap">${esc(PLATE_CAPTIONS[k] || k)}</figcaption>
+          </figure>`).join('');
+      }
+
+      // --- caveats ---
+      const cav = bind('caveats');
+      if (cav) cav.innerHTML = (data.caveats || []).map(c => `<li>${esc(c)}</li>`).join('');
+    }
+
+    /* ===================================================================
+       Pointer-driven 3D tilt.
+
+       Deliberately shallow: 5 degrees, not 20. The effect should register as
+       the card having thickness, not as the page moving. Skipped entirely on
+       coarse pointers (a tilt that can never fire is dead weight) and under
+       prefers-reduced-motion.
+       =================================================================== */
+    const MAX_TILT = 5;
+
+    function attachTilt() {
+      const fine = window.matchMedia('(pointer: fine)').matches;
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!fine || calm) return;
+
+      document.querySelectorAll('.tilt').forEach(card => {
+        if (card.dataset.tilt === 'on') return;
+        card.dataset.tilt = 'on';
+
+        let frame = null;
+
+        card.addEventListener('mousemove', (e) => {
+          if (frame) return;                      // one update per frame, no more
+          frame = requestAnimationFrame(() => {
+            frame = null;
+            const b = card.getBoundingClientRect();
+            const px = (e.clientX - b.left) / b.width;
+            const py = (e.clientY - b.top) / b.height;
+            const rx = (0.5 - py) * 2 * MAX_TILT;  // mouse up  -> top tips back
+            const ry = (px - 0.5) * 2 * MAX_TILT;  // mouse right-> right edge back
+            card.style.transform =
+              `perspective(1000px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateZ(6px)`;
+            card.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
+            card.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
+          });
+        });
+
+        card.addEventListener('mouseleave', () => {
+          if (frame) { cancelAnimationFrame(frame); frame = null; }
+          card.style.transform = 'perspective(1000px) rotateX(0deg) rotateY(0deg) translateZ(0)';
+        });
+      });
+    }
+
+    /* ---------- boot ---------- */
+    (async function boot() {
+      let data = FALLBACK;
+      let source = 'embedded snapshot';
+      let fresh = false;
+
+      try {
+        // Cache-bust so a rerun of the notebook shows up on reload rather
+        // than being served from the browser's memory cache.
+        const res = await fetch(`results.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (res.ok) {
+          const live = await res.json();
+          if (live && live.leaderboard && live.leaderboard.length) {
+            data = live;
+            source = 'results.json';
+            fresh = true;
+          }
+        }
+      } catch (_) {
+        // file:// blocks fetch. The embedded snapshot is the point of the
+        // fallback, so this is an expected path, not an error worth shouting.
+      }
+
+      render(data);
+
+      const dot = document.getElementById('src-dot');
+      const label = document.getElementById('src-label');
+      if (!fresh) dot.classList.add('stale');
+      label.textContent = fresh
+        ? `live — read from ${source}`
+        : `${source} — run benchmark.ipynb and serve over http to read results.json`;
+    })();
+  </script>
+</body>
+
+</html>
