@@ -1,0 +1,42 @@
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+exclude = [
+    ".venv",
+    "venv",
+    "artifacts",
+    "instance",
+    # The original monolith is kept for reference and superseded by greenintel/.
+    "app.py",
+    # Notebooks are exploratory. Mid-file imports and semicolons are normal
+    # there, and failing CI on them would train everyone to ignore CI.
+    # Code that matters lives in train.py and analysis/, which ARE linted.
+    "*.ipynb",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "F",    # pyflakes
+    "I",    # import sorting
+    "B",    # bugbear: likely bugs, not style
+    "UP",   # pyupgrade
+    "C4",   # comprehension simplifications
+]
+ignore = [
+    "E501",  # line length is handled by the formatter, not the linter
+    "B008",  # function call in default argument: intentional for Flask patterns
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests legitimately use bare asserts and long parametrised literals.
+"tests/*" = ["E402"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = [
+    # Fail the suite if the model artifact and the installed scikit-learn drift
+    # apart: unpickling across a minor version can silently change predictions.
+    "error::sklearn.exceptions.InconsistentVersionWarning",
+]

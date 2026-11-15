@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: Crop-Predictions-System-main
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.12 is what this project is developed on. 3.11 is included because
+        # most free hosting still defaults to it, and a deploy that fails on
+        # the host's Python is a deploy that fails at the worst moment.
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: Crop-Predictions-System-main/requirements*.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Lint
+        run: ruff check .
+
+      # Linux is case-sensitive; Windows is not. The original app rendered
+      # "front.html" for a file named "Front.html", which worked locally and
+      # 500'd in production. Running CI on Linux is what catches that class
+      # of bug before a user does.
+      - name: Train model
+        run: python train.py --quick
+
+      - name: Run tests
+        run: pytest -q --cov=greenintel --cov-report=term-missing
+
+      - name: Verify the app boots as it would in production
+        env:
+          APP_ENV: production
+          SECRET_KEY: ci-only-not-a-real-secret-0000000000000000
+          ADMIN_TOKEN: ci-only-admin-token
+          FLASK_DEBUG: "false"
+        run: |
+          python -c "
+          from greenintel import create_app
+          app = create_app()
+          c = app.test_client()
+          assert c.get('/health').status_code == 200
+          r = c.get('/ready')
+          assert r.status_code == 200, r.get_json()
+          print('production boot OK:', r.get_json()['model_name'])
+          "
+
+      - name: Confirm production refuses a missing SECRET_KEY
+        env:
+          APP_ENV: production
+          ADMIN_TOKEN: ci-only-admin-token
+        run: |
+          python -c "
+          import importlib, greenintel.config as cfg
+          importlib.reload(cfg)
+          try:
+              cfg.validate(cfg.Config)
+          except cfg.ConfigError as e:
+              print('correctly refused:', e); raise SystemExit(0)
+          raise SystemExit('FAIL: started in production without SECRET_KEY')
+          "
+
+  charts:
+    # The chart script is slow and touches a 30 MB CSV, so it runs on demand
+    # rather than on every push.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: Crop-Predictions-System-main/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: python analysis/regenerate_india_charts.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: regenerated-charts
+          path: Crop-Predictions-System-main/static/images/

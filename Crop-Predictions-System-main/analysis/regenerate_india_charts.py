@@ -279,18 +279,21 @@ def chart_clustering(df: pd.DataFrame, ctx: dict) -> None:
     fig, axes = plt.subplots(1, 3, figsize=(16, 5))
     axes[0].plot(list(ks), inertias, marker="o", color="#2e7d32")
     axes[0].set_title("Elbow: inertia vs k")
-    axes[0].set_xlabel("k"); axes[0].set_ylabel("Inertia")
+    axes[0].set_xlabel("k")
+    axes[0].set_ylabel("Inertia")
 
     axes[1].plot(list(ks), sils, marker="o", color="#00796b")
     axes[1].axvline(best_k, ls="--", color="red")
     axes[1].set_title(f"Silhouette vs k (best = {best_k})")
-    axes[1].set_xlabel("k"); axes[1].set_ylabel("Silhouette score")
+    axes[1].set_xlabel("k")
+    axes[1].set_ylabel("Silhouette score")
 
     km = KMeans(n_clusters=best_k, random_state=42, n_init=10).fit(Xs)
     sc = axes[2].scatter(logged.iloc[idx]["Area"], logged.iloc[idx]["Production"],
                          c=km.labels_, cmap="viridis", s=6, alpha=0.5)
     axes[2].set_title(f"K-Means clusters (k={best_k})")
-    axes[2].set_xlabel("log(1 + Area)"); axes[2].set_ylabel("log(1 + Production)")
+    axes[2].set_xlabel("log(1 + Area)")
+    axes[2].set_ylabel("log(1 + Production)")
     plt.colorbar(sc, ax=axes[2], label="Cluster")
 
     footnote(fig, ctx, "Features log-transformed then standardised; k chosen by silhouette, not assumed.")

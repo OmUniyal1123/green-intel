@@ -24,10 +24,9 @@ import json
 import platform
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import sklearn
 from sklearn.calibration import CalibratedClassifierCV
@@ -235,7 +234,7 @@ def main() -> int:
         "model_name": best_name + (" (calibrated)" if not args.no_calibrate else ""),
         "features": tuple(FEATURES),
         "support": training_support(X),
-        "trained_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "trained_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "sklearn_version": sklearn.__version__,
         "python_version": platform.python_version(),
         "data_sha256": sha256(args.data),

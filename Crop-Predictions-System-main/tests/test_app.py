@@ -168,6 +168,19 @@ def test_upload_skips_non_numeric_rows(client, model_ready):
     assert res.get_json()["skipped_rows"] == 1
 
 
+def test_upload_flags_out_of_range_rows(client, model_ready):
+    """Batch scoring must apply the same support check as single prediction."""
+    rows = [VALID, {**VALID, "rainfall": 3000}]
+    data = {"file": (_csv(rows), "soil.csv")}
+    res = client.post("/upload", data=data, content_type="multipart/form-data",
+                      headers={"Accept": "application/json"})
+    assert res.status_code == 200
+    results = res.get_json()["results"]
+    assert results[0]["reliability"] == "ok"
+    assert results[1]["reliability"] == "out_of_distribution"
+    assert "rainfall" in results[1]["out_of_support"]
+
+
 def test_upload_rejects_non_csv(client):
     data = {"file": (io.BytesIO(b"\x00\x01"), "payload.exe")}
     res = client.post("/upload", data=data, content_type="multipart/form-data",

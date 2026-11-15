@@ -26,10 +26,11 @@ from __future__ import annotations
 import logging
 import sqlite3
 import uuid
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterator, Mapping, Sequence
+from typing import Any
 
 from .contract import FEATURES
 
@@ -142,7 +143,7 @@ class Storage:
                         VALUES (?, ?, ?, ?, {", ".join("?" * len(_COLUMNS))}, ?, ?, ?, ?, ?)""",
                     (
                         row_id,
-                        datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                        datetime.now(UTC).isoformat(timespec="seconds"),
                         request_id,
                         source,
                         *[values.get(f) for f in FEATURES],
@@ -180,7 +181,7 @@ class Storage:
                         verdict,
                         (actual_crop or None),
                         (note or None),
-                        datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                        datetime.now(UTC).isoformat(timespec="seconds"),
                         prediction_id,
                     ),
                 )

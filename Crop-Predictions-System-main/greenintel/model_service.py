@@ -12,14 +12,20 @@ import hashlib
 import json
 import logging
 import threading
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
-from .contract import FALLBACK_SUPPORT, FEATURES, FeatureVector, flag_out_of_support
+from .contract import (
+    FALLBACK_SUPPORT,
+    FEATURES,
+    SUPPORT_TOLERANCE,
+    FeatureVector,
+)
 
 log = logging.getLogger(__name__)
 
@@ -260,12 +266,29 @@ class ModelService:
             out["reliability"] = "unknown"
             return out
 
-        out["confidence_pct"] = np.round(proba.max(axis=1) * 100, 2)
-        flags = [
-            self._reliability(c, flag_out_of_support(row.to_dict(), self._support))
-            for c, (_, row) in zip(out["confidence_pct"], X.iterrows())
+        confidence = np.round(proba.max(axis=1) * 100, 2)
+        out["confidence_pct"] = confidence
+
+        # Vectorised support check. The obvious loop (iterrows + per-row dict)
+        # is O(rows) Python-level work and dominates batch latency well before
+        # the 5,000-row upload cap; this is the same logic in one pass of numpy.
+        lo = np.array([self._support[f][0] for f in FEATURES], dtype="float64")
+        hi = np.array([self._support[f][1] for f in FEATURES], dtype="float64")
+        margin = (hi - lo) * SUPPORT_TOLERANCE
+        values = X.to_numpy(dtype="float64")
+        outside = (values < (lo - margin)) | (values > (hi + margin))
+
+        reliability = np.where(
+            outside.any(axis=1),
+            "out_of_distribution",
+            np.where(confidence < self._min_confidence * 100, "low_confidence", "ok"),
+        )
+        out["reliability"] = reliability
+        # Name the offending columns, so a user can see WHICH reading was odd.
+        feature_names = np.array(FEATURES)
+        out["out_of_support"] = [
+            ",".join(feature_names[row]) if row.any() else "" for row in outside
         ]
-        out["reliability"] = flags
         return out
 
     @staticmethod
