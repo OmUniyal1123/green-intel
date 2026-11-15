@@ -190,9 +190,33 @@ def test_upload_rejects_non_csv(client):
 
 # ---------------------------------------------------------------- pages
 
-@pytest.mark.parametrize("route", ["/", "/analysis", "/msp", "/supervised", "/cube"])
+@pytest.mark.parametrize(
+    "route", ["/", "/analysis", "/msp", "/supervised", "/cube", "/climate", "/predict", "/upload"])
 def test_pages_render(client, route):
     assert client.get(route).status_code == 200
+
+
+NAV_LABELS = ["Overview", "Recommend", "Climate", "Models", "Analysis", "Batch", "Prices"]
+
+
+@pytest.mark.parametrize(
+    "route", ["/", "/predict", "/climate", "/supervised", "/analysis", "/upload", "/msp"])
+def test_every_page_carries_the_shared_nav(client, route):
+    """
+    The reported bug: the rebuilt predict page shipped with no navigation at
+    all, so there was no way to reach any other page from it.
+    """
+    html = client.get(route).get_data(as_text=True)
+    missing = [label for label in NAV_LABELS if f">{label}</a>" not in html]
+    assert not missing, f"{route} is missing nav links: {missing}"
+    assert "editorial.css" in html, f"{route} does not load the shared stylesheet"
+
+
+def test_msp_prices_come_from_the_dataset(client):
+    """Prices used to be hardcoded in the template; they must come from the CSV."""
+    html = client.get("/msp").get_data(as_text=True)
+    assert "msp_rows" not in html          # the variable name must not leak
+    assert "Sesamum" in html or "Paddy" in html
 
 
 def test_404_renders_a_real_page(client):

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}GREEN Intel{% endblock %}</title>
+  <meta name="description" content="{% block description %}Soil and climate driven crop intelligence.{% endblock %}">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='editorial.css') }}">
+  {% block styles %}{% endblock %}
+</head>
+
+<body>
+  {#
+    Shared navigation. Every page extends this template, so a route added to
+    NAV_LINKS below appears everywhere at once. `active_page` is set by each
+    page via `{% set active_page = '...' %}` before the block renders.
+  #}
+  {% set NAV_LINKS = [
+      ('home',       'Overview',  url_for('pages.home')),
+      ('predict',    'Recommend', url_for('api.predict')),
+      ('climate',    'Climate',   url_for('pages.climate')),
+      ('models',     'Models',    url_for('pages.supervised')),
+      ('analysis',   'Analysis',  url_for('pages.analysis')),
+      ('upload',     'Batch',     url_for('api.upload')),
+      ('msp',        'Prices',    url_for('pages.msp')),
+  ] %}
+
+  <nav class="topbar" aria-label="Primary">
+    <div class="topbar-inner">
+      <a class="brand" href="{{ url_for('pages.home') }}">
+        <span class="brand-mark">GREEN <em>Intel</em></span>
+        <span class="brand-sub">Crop Intelligence</span>
+      </a>
+
+      <div class="nav">
+        {% for key, label, href in NAV_LINKS %}
+        <a href="{{ href }}" {% if active_page== key %}class="active" aria-current="page" {% endif %}>{{ label }}</a>
+        {% endfor %}
+      </div>
+
+      <span class="nav-status">
+        <span class="dot" id="nav-dot"></span>
+        <span id="nav-status-label">checking</span>
+      </span>
+    </div>
+  </nav>
+
+  <div class="shell">
+    {% block content %}{% endblock %}
+
+    <footer class="site-footer">
+      <span>
+        <a href="{{ url_for('pages.home') }}">Overview</a>
+        <a href="{{ url_for('api.predict') }}">Recommend</a>
+        <a href="{{ url_for('pages.climate') }}">Climate</a>
+        <a href="{{ url_for('pages.supervised') }}">Models</a>
+        <a href="{{ url_for('pages.analysis') }}">Analysis</a>
+      </span>
+      <span>Instrument Serif &middot; Plus Jakarta Sans</span>
+    </footer>
+  </div>
+
+  <script>
+    window.GI_CONFIG = {
+      metricsUrl: {{ url_for('api.metrics_file') | tojson }},
+      readyUrl: {{ url_for('api.ready') | tojson }},
+      predictUrl: {{ url_for('api.predict') | tojson }},
+      feedbackUrl: {{ url_for('api.feedback') | tojson }},
+      csrf: document.querySelector('meta[name="csrf-token"]').content
+    };
+  </script>
+  <script src="{{ url_for('static', filename='editorial.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+
+</html>

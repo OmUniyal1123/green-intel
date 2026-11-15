@@ -1,0 +1,273 @@
+{% extends "_layout.html" %}
+{% set active_page = 'climate' %}
+
+{% block title %}Climate Parameters — GREEN Intel{% endblock %}
+{% block description %}Calibrated Indian climate bounds — summer maxima to 50 °C and monsoonal rainfall to 3,000 mm —
+shown against the slice this model was trained on.{% endblock %}
+
+{% set support = support | default({}, true) %}
+{% set climate_envelope = climate_envelope | default({}, true) %}
+{% set data_quality = data_quality | default({}, true) %}
+
+{% block content %}
+
+<header class="masthead">
+  <div class="rule-top"></div>
+  <p class="eyebrow">Indian Climate Parameters</p>
+  <h1>What India spans,<br><em>and what the model saw</em></h1>
+  <p class="dek">
+    Two ranges, never merged. <b style="color:var(--terracotta)">India</b> is the envelope real
+    conditions reach — summer maxima to 50&nbsp;°C, monsoonal rainfall to 3,000&nbsp;mm a year.
+    <b style="color:var(--teal)">Trained</b> is the slice present in the dataset behind the
+    recommender. Readings between the two are answered, then flagged.
+  </p>
+
+  <div class="meta-strip">
+    <div class="meta-item"><span class="k">Training rows</span><span class="v num">{{
+        data_quality.rows_after_dedupe or '—' }}</span></div>
+    <div class="meta-item"><span class="k">Crop classes</span><span class="v num">{{ data_quality.n_classes or '—'
+        }}</span></div>
+    <div class="meta-item"><span class="k">Parameters</span><span class="v num">7</span></div>
+    <div class="meta-item"><span class="k">Source</span><span class="v">Crop_recommendation.csv</span></div>
+  </div>
+</header>
+
+<!-- ===================== HEADLINE BOUNDS ===================== -->
+<section>
+  <div class="sec-head"><span class="idx">01</span>
+    <h2>Calibrated bounds</h2>
+  </div>
+  <p class="sec-note">
+    The two parameters that drive most crop decisions, and the two most often entered outside
+    the model's experience.
+  </p>
+
+  <div class="verdict">
+    <div class="fig heat">
+      <span class="k">Peak summer temperature</span>
+      <div class="v num">50 °C</div>
+      <span class="sub">Upper bound for Indian conditions</span>
+    </div>
+    <div class="fig water">
+      <span class="k">Monsoonal annual rainfall</span>
+      <div class="v num">2,000–3,000</div>
+      <span class="sub">millimetres across the wet belt</span>
+    </div>
+    <div class="fig">
+      <span class="k">Trained temperature</span>
+      <div class="v num" id="t-trained">—</div>
+      <span class="sub">°C, observed in the dataset</span>
+    </div>
+    <div class="fig">
+      <span class="k">Trained rainfall</span>
+      <div class="v num" id="r-trained">—</div>
+      <span class="sub">mm per observation</span>
+    </div>
+  </div>
+
+  <div class="notice" style="margin-top:22px">
+    <span>△</span>
+    <div>
+      <b>The rainfall columns are not the same quantity</b>
+      India's <em>annual</em> rainfall genuinely reaches 3,000&nbsp;mm in the Western Ghats and the
+      northeast. The <code>rainfall</code> column in the training data spans roughly
+      <span class="num" id="rain-span">20–299</span>&nbsp;mm, which is a per-observation figure, not an
+      annual total. Entering an annual value asks the model about a quantity it has never been
+      shown — the recommendation comes back flagged
+      <code>out_of_distribution</code> rather than silently confident.
+    </div>
+  </div>
+</section>
+
+<!-- ===================== PARAMETER CARDS ===================== -->
+<section>
+  <div class="sec-head"><span class="idx">02</span>
+    <h2>All seven parameters</h2>
+  </div>
+  <p class="sec-note">
+    The teal band marks the trained slice inside the Indian envelope. A short band means the
+    model is confident over a narrow window and extrapolating everywhere else.
+  </p>
+  <div class="card-grid" id="params"></div>
+</section>
+
+<!-- ===================== REGIONAL BULLETINS ===================== -->
+<section>
+  <div class="sec-head"><span class="idx">03</span>
+    <h2>Regional conditions</h2>
+  </div>
+  <p class="sec-note">
+    Reference profiles for India's agro-climatic zones. These are editorial context for reading a
+    recommendation — they are not training data, and the model has no region input.
+  </p>
+  <div class="card-grid" id="zones"></div>
+</section>
+
+<!-- ===================== HOW FLAGGING WORKS ===================== -->
+<section>
+  <div class="sec-head"><span class="idx">04</span>
+    <h2>How a reading is judged</h2>
+  </div>
+  <div class="card-grid">
+    <article class="tilt">
+      <div class="layer">
+        <div class="card-icon">✓</div>
+        <div class="card-title">Inside the trained range</div>
+        <div class="card-sub">reliability: ok</div>
+        <div class="kv">
+          <p style="font-size:0.82rem;color:var(--text-dim);margin:0">
+            The model is interpolating between examples it has seen. The calibrated confidence
+            means what it says: at 87%, it is right about 87% of the time.
+          </p>
+        </div>
+      </div>
+    </article>
+    <article class="tilt">
+      <div class="layer">
+        <div class="card-icon">△</div>
+        <div class="card-title">Below the threshold</div>
+        <div class="card-sub">reliability: low_confidence</div>
+        <div class="kv">
+          <p style="font-size:0.82rem;color:var(--text-dim);margin:0">
+            No crop scored clearly above the others. The top-3 list matters more than the single
+            answer here — treat them as a shortlist.
+          </p>
+        </div>
+      </div>
+    </article>
+    <article class="tilt">
+      <div class="layer">
+        <div class="card-icon">⚠</div>
+        <div class="card-title">Outside the trained range</div>
+        <div class="card-sub">reliability: out_of_distribution</div>
+        <div class="kv">
+          <p style="font-size:0.82rem;color:var(--text-dim);margin:0">
+            A tree ensemble extrapolates by clamping to its nearest leaf, so it stays confident
+            on inputs it has never seen. This flag is the only thing that tells you so.
+          </p>
+        </div>
+      </div>
+    </article>
+  </div>
+
+  <div style="margin-top:26px">
+    <a class="btn btn-primary" href="{{ url_for('api.predict') }}">Try a recommendation</a>
+    <a class="btn btn-ghost" href="{{ url_for('pages.supervised') }}" style="margin-left:8px">See the benchmark</a>
+  </div>
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const SUPPORT = {{ support | tojson }};
+    const ENVELOPE = {{ climate_envelope | tojson }};
+
+  const FALLBACK_SUPPORT = {
+    N: [0, 140], P: [5, 145], K: [5, 205], temperature: [8.8, 43.7],
+    humidity: [14.3, 100], ph: [3.5, 9.9], rainfall: [20.2, 298.6]
+  };
+  const FALLBACK_ENVELOPE = {
+    N: [0, 200], P: [0, 200], K: [0, 250], temperature: [-5, 50],
+    humidity: [5, 100], ph: [3.5, 10], rainfall: [100, 3000]
+  };
+
+  const META = [
+    { id: 'temperature', label: 'Temperature', unit: '°C', icon: '🌡️', dec: 1,
+      note: 'Peak summer maxima across the northern plains and Thar belt reach 50 °C.' },
+    { id: 'rainfall', label: 'Rainfall', unit: 'mm', icon: '🌧️', dec: 0,
+      note: 'Annual totals span 2,000–3,000 mm in the Western Ghats and northeast hills.' },
+    { id: 'humidity', label: 'Relative humidity', unit: '%', icon: '💧', dec: 0,
+      note: 'Coastal and northeastern zones hold above 80% through the monsoon.' },
+    { id: 'ph', label: 'Soil pH', unit: '', icon: '🧮', dec: 1,
+      note: 'Acidic laterite soils through to alkaline arid soils above pH 8.5.' },
+    { id: 'N', label: 'Nitrogen', unit: 'kg/ha', icon: '🧪', dec: 0,
+      note: 'Applied nitrogen; the single strongest nutrient signal in the dataset.' },
+    { id: 'P', label: 'Phosphorus', unit: 'kg/ha', icon: '🧫', dec: 0,
+      note: 'Phosphate availability, strongly pH dependent in practice.' },
+    { id: 'K', label: 'Potassium', unit: 'kg/ha', icon: '⚗️', dec: 0,
+      note: 'Potash levels; the widest nutrient range in the training data.' }
+  ];
+
+  const ZONES = [
+    { code: 'NPL', name: 'Northern Plains', summer: '45–50 °C', rain: '2,000–2,350 mm',
+      humid: '38%', note: 'Dry westerlies, intense pre-monsoon heat, wheat and sugarcane belt.' },
+    { code: 'THR', name: 'Thar Arid Belt', summer: '48–50 °C', rain: '2,000–2,150 mm',
+      humid: '24%', note: 'Highest recorded maxima; bajra and drought-tolerant pulses.' },
+    { code: 'DEC', name: 'Deccan Plateau', summer: '45–47.5 °C', rain: '2,100–2,600 mm',
+      humid: '44%', note: 'Rain-shadow interior, black cotton soils, high diurnal range.' },
+    { code: 'CWS', name: 'Coastal West', summer: '45–46.5 °C', rain: '2,650–3,000 mm',
+      humid: '76%', note: 'Orographic monsoon rainfall; rice, coconut and spice cultivation.' },
+    { code: 'EGP', name: 'Eastern Gangetic', summer: '45.5–48 °C', rain: '2,400–2,850 mm',
+      humid: '66%', note: 'Humid alluvial plain; the rice and jute heartland.' },
+    { code: 'NEH', name: 'Northeast Hills', summer: '45–46 °C', rain: '2,700–3,000 mm',
+      humid: '82%', note: 'Wettest zone; sustained saturation limits the sowing window.' },
+    { code: 'HFH', name: 'Himalayan Foothills', summer: '45–46 °C', rain: '2,200–2,700 mm',
+      humid: '58%', note: 'Lower station pressure, sharp elevation gradients, orchard crops.' }
+  ];
+
+  const sup = f => SUPPORT[f] || FALLBACK_SUPPORT[f];
+  const env = f => ENVELOPE[f] || FALLBACK_ENVELOPE[f];
+
+  // headline figures
+  const t = sup('temperature'), r = sup('rainfall');
+  GI.$('t-trained').textContent = GI.fmt(t[0], 1) + '–' + GI.fmt(t[1], 1);
+  GI.$('r-trained').textContent = GI.fmt(r[0], 0) + '–' + GI.fmt(r[1], 0);
+  GI.$('rain-span').textContent = GI.fmt(r[0], 0) + '–' + GI.fmt(r[1], 0);
+
+  // parameter cards
+  GI.$('params').innerHTML = META.map(m => {
+    const [sLo, sHi] = sup(m.id);
+    const [eLo, eHi] = env(m.id);
+    const span = (eHi - eLo) || 1;
+    // Clamp into the envelope so the band never overflows its track when the
+    // model's support reaches past the presentation envelope.
+    const lo = Math.max(0, Math.min(100, ((sLo - eLo) / span) * 100));
+    const hi = Math.max(0, Math.min(100, ((sHi - eLo) / span) * 100));
+    const cover = Math.max(0, hi - lo);
+    return `
+      <article class="tilt">
+        <div class="layer">
+          <div class="card-icon">${m.icon}</div>
+          <div class="card-title">${GI.esc(m.label)}</div>
+          <div class="card-sub">${GI.esc(m.unit || 'dimensionless')}</div>
+          <div class="kv">
+            <div class="kv-row"><span class="k">India spans</span>
+              <span class="v num" style="color:var(--terracotta)">${GI.fmt(eLo, m.dec)} – ${GI.fmt(eHi, m.dec)}</span></div>
+            <div class="kv-row"><span class="k">Model trained on</span>
+              <span class="v num" style="color:var(--teal)">${GI.fmt(sLo, m.dec)} – ${GI.fmt(sHi, m.dec)}</span></div>
+            <div class="scale">
+              <div class="envelope"></div>
+              <div class="trained" style="left:${lo}%;width:${cover}%"></div>
+            </div>
+            <div class="scale-caption">
+              <span>${GI.fmt(eLo, m.dec)}</span>
+              <span>${cover.toFixed(0)}% covered</span>
+              <span>${GI.fmt(eHi, m.dec)}</span>
+            </div>
+            <p style="font-size:0.75rem;color:var(--text-faint);margin:12px 0 0">${GI.esc(m.note)}</p>
+          </div>
+        </div>
+      </article>`;
+  }).join('');
+
+  // zone cards
+  GI.$('zones').innerHTML = ZONES.map(z => `
+    <article class="tilt">
+      <div class="layer">
+        <div class="card-icon" style="font-family:var(--serif);color:var(--terracotta)">${GI.esc(z.code)}</div>
+        <div class="card-title">${GI.esc(z.name)}</div>
+        <div class="kv">
+          <div class="kv-row"><span class="k">Summer peak</span><span class="v num">${GI.esc(z.summer)}</span></div>
+          <div class="kv-row"><span class="k">Annual rainfall</span><span class="v num">${GI.esc(z.rain)}</span></div>
+          <div class="kv-row"><span class="k">Mean humidity</span><span class="v num">${GI.esc(z.humid)}</span></div>
+          <p style="font-size:0.75rem;color:var(--text-faint);margin:12px 0 0">${GI.esc(z.note)}</p>
+        </div>
+      </div>
+    </article>`).join('');
+
+  GI.attachTilt();
+  })();
+</script>
+{% endblock %}

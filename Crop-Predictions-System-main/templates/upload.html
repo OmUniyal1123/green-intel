@@ -1,196 +1,234 @@
-<!-- upload.html -->
-<!DOCTYPE html>
-<html lang="en">
+{% extends "_layout.html" %}
+{% set active_page = 'upload' %}
 
-<head>
-  <meta charset="UTF-8">
-  <title>Upload CSV – GREEN Intel</title>
+{% block title %}Batch Scoring — GREEN Intel{% endblock %}
+{% block description %}Upload a CSV of soil and climate readings and score every row with the same reliability rules
+as a single prediction.{% endblock %}
 
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+{% set required_columns = required_columns | default(['N','P','K','temperature','humidity','ph','rainfall'], true) %}
 
-  <style>
-    body {
-      background: linear-gradient(135deg, #e0f2d8, #c8e6c9);
-      font-family: 'Segoe UI', sans-serif;
-    }
+{% block styles %}
+<style>
+  .drop {
+    border: 1px dashed var(--rule);
+    border-radius: 8px;
+    padding: 34px 26px;
+    text-align: center;
+    background: var(--ink-1);
+    transition: border-color 0.2s ease, background 0.2s ease;
+  }
 
-    .upload-card {
-      max-width: 600px;
-      margin: auto;
-      border-radius: 15px;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
-    }
+  .drop.ready {
+    border-color: var(--sage);
+  }
 
-    .progress {
-      display: none;
-    }
+  input[type="file"] {
+    width: 100%;
+    color: var(--text-dim);
+    font-family: var(--sans);
+    font-size: 0.86rem;
+    padding: 10px 0;
+  }
 
-    .preview-table th {
-      background: #a5d6a7;
-    }
-  </style>
-</head>
+  input[type="file"]::file-selector-button {
+    font-family: var(--sans);
+    background: transparent;
+    border: 1px solid var(--rule);
+    color: var(--text-dim);
+    border-radius: 6px;
+    padding: 9px 16px;
+    margin-right: 14px;
+    cursor: pointer;
+  }
 
-<body>
+  input[type="file"]::file-selector-button:hover {
+    border-color: var(--text-faint);
+    color: var(--text);
+  }
 
-  <div class="container my-5">
-    <div class="card upload-card p-4">
+  .cols {
+    display: flex;
+    gap: 7px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 14px;
+  }
 
-      <h3 class="text-center text-success mb-2">🌱 Upload Soil Data</h3>
-      <p class="text-center text-muted">
-        Expected columns:
-        <strong>N, P, K, temperature, humidity, ph, rainfall</strong>
-      </p>
+  .col-pill {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 0.72rem;
+    background: var(--ink-3);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 3px 9px;
+    color: var(--text-dim);
+  }
 
-      {% with messages = get_flashed_messages(with_categories=true) %}
-      {% if messages %}
-      {% for category, message in messages %}
-      <div class="alert alert-{{ category }} py-2">{{ message }}</div>
-      {% endfor %}
-      {% endif %}
-      {% endwith %}
+  .results-table {
+    max-height: 62vh;
+    overflow: auto;
+  }
 
-      <form action="{{ url_for('upload') }}" method="post" enctype="multipart/form-data" onsubmit="startUpload()">
+  .results-table table {
+    font-size: 0.78rem;
+  }
 
-        <!-- Required: CSRFProtect rejects every POST without this, which is why
-             uploads previously failed with 400 before reaching the route. -->
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  .results-table th {
+    position: sticky;
+    top: 0;
+    background: var(--void);
+    z-index: 2;
+  }
+</style>
+{% endblock %}
 
-        <input type="file" name="file" id="csvFile" accept=".csv" class="form-control mb-3" onchange="validateFile()"
-          required>
+{% block content %}
 
-        <div id="fileInfo" class="text-muted small mb-2"></div>
+<header class="masthead">
+  <div class="rule-top"></div>
+  <p class="eyebrow">Batch Scoring</p>
+  <h1>Many rows,<br><em>same honesty</em></h1>
+  <p class="dek">
+    Upload a CSV and every row is scored exactly as a single prediction is — including the
+    out-of-range flag. Headers are matched case-insensitively; rows with non-numeric values are
+    skipped and counted rather than silently dropped.
+  </p>
+</header>
 
-        <div class="progress mb-3">
-          <div class="progress-bar progress-bar-striped progress-bar-animated bg-success" style="width:100%">
-            Uploading...
-          </div>
-        </div>
-
-        <div class="d-flex gap-2">
-          <button type="submit" id="uploadBtn" class="btn btn-success w-100" disabled>
-            Upload CSV
-          </button>
-          <button type="button" class="btn btn-outline-secondary" onclick="resetFile()">
-            Reset
-          </button>
-        </div>
-
-      </form>
-
-      <!-- CSV PREVIEW -->
-      <div id="csvPreview" class="mt-4 d-none">
-        <h6 class="text-success">📊 CSV Preview (first 5 rows)</h6>
-        <div class="table-responsive">
-          <table class="table table-bordered preview-table">
-            <thead id="previewHead"></thead>
-            <tbody id="previewBody"></tbody>
-          </table>
-        </div>
-      </div>
-
-      {% if summary %}
-      <div class="row text-center mt-4 g-2">
-        <div class="col"><div class="border rounded p-2"><div class="fw-bold fs-5">{{ summary.rows }}</div>
-            <small class="text-muted">rows scored</small></div></div>
-        <div class="col"><div class="border rounded p-2"><div class="fw-bold fs-5">{{ summary.skipped }}</div>
-            <small class="text-muted">rows skipped</small></div></div>
-        <div class="col"><div class="border rounded p-2"><div class="fw-bold fs-5">{{ summary.flagged }}</div>
-            <small class="text-muted">needs review</small></div></div>
-      </div>
-      {% endif %}
-
-      {% if table_html %}
-      <h6 class="text-success mt-4">Results</h6>
-      <div class="table-responsive" style="max-height:60vh">
-        {# Safe: pandas .to_html(escape=True) HTML-escapes every cell value.
-           Never render a frame built with escape=False here. #}
-        {{ table_html | safe }}
-      </div>
-      {% endif %}
-
-    </div>
+<section>
+  <div class="sec-head"><span class="idx">01</span>
+    <h2>Upload</h2>
   </div>
 
-  <script>
-    const REQUIRED_COLS = ["n", "p", "k", "temperature", "humidity", "ph", "rainfall"];
+  {% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  {% for category, message in messages %}
+  <div class="notice {{ 'severe' if category in ['danger','error'] else ('good' if category == 'success' else '') }}"
+    style="margin-bottom:14px">
+    <span>{{ '⚠' if category in ['danger','error'] else ('✓' if category == 'success' else '△') }}</span>
+    <div>{{ message }}</div>
+  </div>
+  {% endfor %}
+  {% endif %}
+  {% endwith %}
 
-    function validateFile() {
-      const input = document.getElementById("csvFile");
-      const btn = document.getElementById("uploadBtn");
-      const info = document.getElementById("fileInfo");
-      const file = input.files[0];
+  <form action="{{ url_for('api.upload') }}" method="post" enctype="multipart/form-data" id="upload-form">
+    <!-- Required: CSRFProtect rejects every POST without this. -->
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-      if (!file) return;
+    <div class="drop" id="drop">
+      <input type="file" name="file" id="csv-file" accept=".csv,text/csv" required>
+      <div class="sec-note" style="margin:14px 0 0">Required columns, in any order and any casing:</div>
+      <div class="cols">
+        {% for c in required_columns %}<span class="col-pill">{{ c }}</span>{% endfor %}
+      </div>
+      <div class="sec-note" style="margin:14px 0 0" id="file-info"></div>
+    </div>
 
-      if (!file.name.endsWith(".csv")) {
-        alert("Only CSV files allowed!");
-        resetFile();
-        return;
+    <div class="actions">
+      <button type="submit" class="btn-primary" id="upload-btn" disabled>Score the file</button>
+      <button type="button" class="btn-ghost" id="clear-btn">Clear</button>
+      <span class="hint" id="upload-hint">Choose a .csv file</span>
+    </div>
+  </form>
+</section>
+
+{% if summary %}
+<section>
+  <div class="sec-head"><span class="idx">02</span>
+    <h2>Summary</h2>
+  </div>
+  <div class="verdict">
+    <div class="fig good"><span class="k">Rows scored</span>
+      <div class="v num">{{ summary.rows }}</div><span class="sub">predictions returned</span>
+    </div>
+    <div class="fig"><span class="k">Rows skipped</span>
+      <div class="v num">{{ summary.skipped }}</div><span class="sub">non-numeric or missing</span>
+    </div>
+    <div class="fig warn"><span class="k">Needs review</span>
+      <div class="v num">{{ summary.flagged }}</div><span class="sub">out of range or low confidence</span>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% if table_html %}
+<section>
+  <div class="sec-head"><span class="idx">03</span>
+    <h2>Results</h2>
+  </div>
+  <div class="table-wrap results-table">
+    {# Safe: pandas .to_html(escape=True) HTML-escapes every cell value.
+       Never render a frame built with escape=False here. #}
+    {{ table_html | safe }}
+  </div>
+</section>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const input = GI.$('csv-file');
+    const btn = GI.$('upload-btn');
+    const hint = GI.$('upload-hint');
+    const info = GI.$('file-info');
+    const drop = GI.$('drop');
+    const REQUIRED = {{ required_columns | tojson }};
+
+  function reset() {
+    input.value = '';
+    btn.disabled = true;
+    info.textContent = '';
+    hint.textContent = 'Choose a .csv file';
+    drop.classList.remove('ready');
+  }
+
+  GI.$('clear-btn').addEventListener('click', reset);
+
+  input.addEventListener('change', () => {
+    const file = input.files[0];
+    if (!file) return reset();
+
+    if (!/\.csv$/i.test(file.name)) {
+      GI.toast('Only .csv files are accepted.');
+      return reset();
+    }
+
+    info.textContent = file.name + ' — ' + (file.size / 1024).toFixed(1) + ' KB';
+
+    // Read just the header line to check columns before a round trip.
+    const slice = file.slice(0, 64 * 1024);
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const firstLine = String(e.target.result).split(/\r?\n/)[0] || '';
+      const headers = firstLine.split(',').map(h => h.trim().toLowerCase().replace(/^"|"$/g, ''));
+      const missing = REQUIRED.filter(c => !headers.includes(c.toLowerCase()));
+      if (missing.length) {
+        hint.textContent = 'Missing column(s): ' + missing.join(', ');
+        hint.style.color = 'var(--rose)';
+        btn.disabled = true;
+        drop.classList.remove('ready');
+      } else {
+        hint.textContent = 'All required columns found';
+        hint.style.color = 'var(--sage)';
+        btn.disabled = false;
+        drop.classList.add('ready');
       }
+    };
+    reader.onerror = () => {
+      // Could not read locally; let the server decide rather than blocking.
+      hint.textContent = 'Could not preview — the server will validate it';
+      btn.disabled = false;
+    };
+    reader.readAsText(slice);
+  });
 
-      if (file.size > 2 * 1024 * 1024) {
-        alert("File must be under 2MB");
-        resetFile();
-        return;
-      }
-
-      info.innerHTML = `📄 <b>${file.name}</b> (${(file.size / 1024).toFixed(1)} KB)`;
-      readCSV(file);
-    }
-
-    function readCSV(file) {
-      const reader = new FileReader();
-      reader.onload = function (e) {
-        const rows = e.target.result.trim().split("\n").slice(0, 6);
-        const headers = rows[0].split(",").map(h => h.trim().toLowerCase());
-
-        const missing = REQUIRED_COLS.filter(c => !headers.includes(c));
-        if (missing.length) {
-          alert("Missing columns: " + missing.join(", "));
-          resetFile();
-          return;
-        }
-
-        showPreview(rows);
-        document.getElementById("uploadBtn").disabled = false;
-      };
-      reader.readAsText(file);
-    }
-
-    function showPreview(rows) {
-      document.getElementById("csvPreview").classList.remove("d-none");
-      const head = document.getElementById("previewHead");
-      const body = document.getElementById("previewBody");
-      head.innerHTML = "";
-      body.innerHTML = "";
-
-      // Build the preview with textContent, not innerHTML: a CSV is untrusted
-      // input, and `<img src=x onerror=...>` inside a cell would otherwise run.
-      const headers = rows[0].split(",");
-      const hr = document.createElement("tr");
-      headers.forEach(h => { const th = document.createElement("th"); th.textContent = h.trim(); hr.appendChild(th); });
-      head.appendChild(hr);
-
-      rows.slice(1).forEach(r => {
-        const tr = document.createElement("tr");
-        r.split(",").forEach(c => { const td = document.createElement("td"); td.textContent = c.trim(); tr.appendChild(td); });
-        body.appendChild(tr);
-      });
-    }
-
-    function resetFile() {
-      document.getElementById("csvFile").value = "";
-      document.getElementById("fileInfo").innerHTML = "";
-      document.getElementById("uploadBtn").disabled = true;
-      document.getElementById("csvPreview").classList.add("d-none");
-    }
-
-    function startUpload() {
-      document.querySelector(".progress").style.display = "block";
-    }
-  </script>
-
-</body>
-
-</html>
+  GI.$('upload-form').addEventListener('submit', () => {
+    btn.disabled = true;
+    btn.textContent = 'Scoring…';
+  });
+  })();
+</script>
+{% endblock %}

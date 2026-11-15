@@ -1,813 +1,228 @@
-<!DOCTYPE html>
-<html lang="en">
+{% extends "_layout.html" %}
+{% set active_page = 'models' %}
 
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>ML Models | GreenIntel – Precision Crop AI</title>
+{% block title %}Model Benchmark — GREEN Intel{% endblock %}
+{% block description %}Nine supervised algorithms including CatBoost and XGBoost, cross-validated on identical folds
+and reported with fold-to-fold spread.{% endblock %}
 
-  <!-- Bootstrap 5 + Font Awesome 6 + Google Fonts -->
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,500;14..32,600;14..32,700;14..32,800&display=swap"
-    rel="stylesheet" />
+{% block content %}
 
-  <style>
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
+<header class="masthead">
+  <div class="rule-top"></div>
+  <p class="eyebrow">Supervised Benchmark</p>
+  <h1>Nine algorithms,<br><em>one set of folds</em></h1>
+  <p class="dek">
+    Every score is read live from <code>artifacts/metrics.json</code>, written by
+    <code>train.py</code>. Nothing on this page is hardcoded — retrain and these numbers change
+    with it.
+  </p>
 
-    body {
-      background: linear-gradient(135deg, #eef7e6 0%, #d8f0ce 100%);
-      font-family: 'Inter', 'Segoe UI', sans-serif;
-    }
-
-    /* ========== NAVBAR ========== */
-    .navbar {
-      background: #1b5e20;
-      box-shadow: 0 6px 18px rgba(0, 32, 0, 0.12);
-      padding: 0.7rem 0;
-    }
-
-    .navbar-brand {
-      font-weight: 800;
-      font-size: 1.65rem;
-      letter-spacing: -0.3px;
-    }
-
-    .navbar-brand i {
-      font-size: 1.7rem;
-      margin-right: 6px;
-      color: #ffeeaa;
-    }
-
-    .nav-link {
-      font-weight: 600;
-      margin: 0 5px;
-      border-radius: 40px;
-      padding: 6px 18px;
-      transition: all 0.2s ease;
-    }
-
-    .nav-link:hover {
-      background: rgba(255, 251, 210, 0.2);
-      transform: translateY(-2px);
-    }
-
-    .nav-link.active {
-      background: #f9f7d3;
-      color: #1b5e20 !important;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-    }
-
-    /* ========== CARDS ========== */
-    .card-custom {
-      border-radius: 1.5rem;
-      border: none;
-      background: rgba(255, 255, 248, 0.96);
-      backdrop-filter: blur(0px);
-      box-shadow: 0 20px 35px -12px rgba(40, 70, 30, 0.2);
-      transition: transform 0.2s, box-shadow 0.2s;
-    }
-
-    .card-custom:hover {
-      transform: translateY(-4px);
-      box-shadow: 0 26px 40px -14px rgba(30, 70, 20, 0.25);
-    }
-
-    h2,
-    h4 {
-      color: #1c4d1f;
-      font-weight: 700;
-      letter-spacing: -0.3px;
-    }
-
-    .lead {
-      color: #2b5e2f;
-      font-weight: 500;
-    }
-
-    .info-badge {
-      background: #e9f5e3;
-      border-left: 5px solid #2e7d32;
-      padding: 1rem 1.5rem;
-      border-radius: 1.2rem;
-    }
-
-    /* ========== TABLE MODERN ========== */
-    .model-table {
-      border-radius: 1.2rem;
-      overflow: hidden;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-    }
-
-    .model-table th {
-      background-color: #2e6b2f;
-      color: white;
-      font-weight: 600;
-      font-size: 1rem;
-      padding: 1rem;
-      border-bottom: none;
-    }
-
-    .model-table td {
-      padding: 0.9rem;
-      vertical-align: middle;
-      font-weight: 500;
-      background-color: #ffffffd9;
-    }
-
-    .model-table tr:hover td {
-      background-color: #f6ffee;
-      transition: 0.1s;
-    }
-
-    .badge-best {
-      background: linear-gradient(135deg, #2b7a2e, #1b5e20);
-      color: white;
-      padding: 6px 16px;
-      border-radius: 40px;
-      font-weight: 600;
-      font-size: 0.8rem;
-      display: inline-block;
-      box-shadow: 0 2px 8px rgba(0, 80, 10, 0.2);
-      animation: pulse 1.3s infinite ease-in-out;
-    }
-
-    @keyframes pulse {
-      0% {
-        transform: scale(1);
-        box-shadow: 0 0 0 0 rgba(46, 125, 50, 0.4);
-      }
-
-      70% {
-        transform: scale(1.02);
-        box-shadow: 0 0 0 6px rgba(46, 125, 50, 0.1);
-      }
-
-      100% {
-        transform: scale(1);
-        box-shadow: 0 0 0 0 rgba(46, 125, 50, 0);
-      }
-    }
-
-    .chart-container {
-      padding: 1rem;
-    }
-
-    canvas {
-      max-height: 450px;
-      width: 100%;
-    }
-
-    footer {
-      background: #0f3b12;
-      color: #deedd9;
-      margin-top: 3rem;
-      padding: 1.3rem;
-      text-align: center;
-      font-weight: 500;
-      letter-spacing: 0.4px;
-    }
-
-    .model-icon {
-      font-size: 1.6rem;
-      margin-right: 12px;
-      vertical-align: middle;
-    }
-
-    .explain-list li {
-      margin-bottom: 0.7rem;
-      font-weight: 500;
-    }
-
-    /* classification report scrollable */
-    .class-report-table {
-      max-height: 450px;
-      overflow-y: auto;
-      display: block;
-    }
-
-    .class-report-table table {
-      width: 100%;
-    }
-
-    .class-report-table th {
-      position: sticky;
-      top: 0;
-      background: #2e6b2f;
-      color: white;
-      z-index: 10;
-    }
-
-    @media (max-width: 768px) {
-
-      .model-table th,
-      .model-table td {
-        font-size: 0.85rem;
-        padding: 0.6rem;
-      }
-
-      .badge-best {
-        font-size: 0.7rem;
-        padding: 4px 10px;
-      }
-    }
-  </style>
-</head>
-
-<body>
-
-{#
-  Defaults for every variable this page reads.
-
-  templates/ is shared with the legacy app.py, which does not supply these.
-  Jinja renders an undefined value as an empty string, but raises as soon as
-  you access an attribute OF one or pipe it through a filter -- so without
-  these the whole page 500s instead of degrading. A page that cannot render
-  its metrics should say so, not disappear.
-#}
-{% set metrics = metrics | default({}, true) %}
-{% set models = models | default([], true) %}
-{% set evaluation = evaluation | default({}, true) %}
-{% set data_quality = metrics.get('data_quality') if metrics else None %}
-
-
-  <!-- MAIN NAVIGATION – ALL LINKS NOW WORKING -->
-  <nav class="navbar navbar-expand-lg sticky-top">
-    <div class="container">
-      <a class="navbar-brand" href="{{ url_for('home') }}">
-        <i class="fas fa-leaf"></i> GREEN Intel
-      </a>
-      <button class="navbar-toggler bg-light" type="button" data-bs-toggle="collapse" data-bs-target="#mlNavbar"
-        aria-controls="mlNavbar" aria-expanded="false" aria-label="Toggle navigation">
-        <span class="navbar-toggler-icon"></span>
-      </button>
-      <div class="collapse navbar-collapse justify-content-end" id="mlNavbar">
-        <ul class="navbar-nav">
-          <li class="nav-item"><a class="nav-link" href="{{ url_for('home') }}"><i
-                class="fas fa-chart-pie me-1"></i>Home</a></li>
-          <li class="nav-item"><a class="nav-link" href="{{ url_for('analysis') }}"><i
-                class="fas fa-microscope me-1"></i>Soil Analysis</a></li>
-          <li class="nav-item"><a class="nav-link active" href="{{ url_for('supervised') }}"><i
-                class="fas fa-brain me-1"></i>ML Models</a></li>
-          <li class="nav-item"><a class="nav-link" href="{{ url_for('predict') }}"><i
-                class="fas fa-tractor me-1"></i>Predict Crop</a></li>
-          <li class="nav-item"><a class="nav-link" href="{{ url_for('cube') }}"><i class="fas fa-cubes me-1"></i>Cube
-              Gallery</a></li>
-          <li class="nav-item"><a class="nav-link" href="{{ url_for('msp') }}"><i class="fas fa-rupee-sign me-1"></i>MSP
-              Dashboard</a></li>
-        </ul>
-      </div>
-    </div>
-  </nav>
-
-  <div class="container my-5">
-
-    <!-- HEADER SECTION -->
-    <div class="text-center mb-5">
-      <h2 class="display-5 fw-bold"><i class="fas fa-chart-line text-success me-2"></i>Supervised Learning Benchmarks
-      </h2>
-      <p class="lead fs-5 mt-2">Precision crop recommendation – updated with cross-validation & full classification
-        report</p>
-      <div class="d-flex justify-content-center gap-2 mt-3 flex-wrap">
-        <span class="badge bg-success bg-opacity-25 text-dark px-3 py-2 rounded-pill"><i
-            class="fas fa-database me-1"></i> 7 soil features</span>
-        <span class="badge bg-success bg-opacity-25 text-dark px-3 py-2 rounded-pill"><i
-            class="fas fa-chart-simple me-1"></i> {{ (data_quality or {}).get('n_classes') or 22 }} crop classes</span>
-        {% if models %}
-        <span class="badge bg-success bg-opacity-25 text-dark px-3 py-2 rounded-pill"><i
-            class="fas fa-check-circle me-1"></i> {{ models[0].accuracy_mean }}% &plusmn; {{ models[0].accuracy_std }}
-          CV accuracy</span>
-        {% endif %}
-      </div>
-      {% if not models %}
-      <div class="alert alert-warning d-inline-block mt-3 mb-0 py-2 px-3">
-        <i class="fas fa-triangle-exclamation me-1"></i>
-        No evaluation metrics found. Run <code>python train.py</code> to generate
-        <code>artifacts/metrics.json</code>.
-      </div>
-      {% endif %}
-    </div>
-
-    <!-- DATASET INFO CARD -->
-    <div class="card-custom card p-4 p-md-5 mb-5">
-      <div class="row align-items-center">
-        <div class="col-md-8">
-          <h4><i class="fas fa-table-list text-success me-2"></i> Dataset snapshot</h4>
-          <p class="mt-2">Model evaluation performed on <strong>Crop Recommendation Dataset</strong> with
-            <strong>2200+</strong> samples (balanced). Key features:
-          </p>
-          <div class="row mt-3">
-            <div class="col-md-6">
-              <ul class="list-unstyled">
-                <li><i class="fas fa-flask text-success me-2"></i> Nitrogen (N)</li>
-                <li><i class="fas fa-flask text-success me-2"></i> Phosphorus (P)</li>
-                <li><i class="fas fa-flask text-success me-2"></i> Potassium (K)</li>
-                <li><i class="fas fa-temperature-high me-2"></i> Temperature</li>
-              </ul>
-            </div>
-            <div class="col-md-6">
-              <ul class="list-unstyled">
-                <li><i class="fas fa-tint me-2"></i> Humidity</li>
-                <li><i class="fas fa-atom me-2"></i> pH value</li>
-                <li><i class="fas fa-cloud-rain me-2"></i> Rainfall (mm)</li>
-                <li><i class="fas fa-seedling me-2"></i> Target: 22 crop types</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-        <div class="col-md-4 text-center">
-          <i class="fas fa-chart-simple" style="font-size: 4.5rem; color: #3c8c40;"></i>
-          <p class="mt-2 fw-semibold text-secondary">
-            {{ evaluation.protocol or "no evaluation recorded" }}
-          </p>
-          {% if data_quality %}
-          <p class="small text-muted mb-0">
-            {{ data_quality.rows_after_dedupe }} rows &middot;
-            {{ data_quality.exact_duplicate_rows }} duplicates &middot;
-            {{ data_quality.null_cells }} nulls &middot;
-            imbalance {{ data_quality.class_imbalance_ratio }}:1
-          </p>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-
-    <!-- MAIN TABLE: MODEL COMPARISON
-         Every number below comes from artifacts/metrics.json, written by
-         train.py. Do not type a score into this file: a hand-written number
-         stops being true the moment anyone retrains. -->
-    {% set ICONS = {
-      "Random Forest": "fas fa-tree text-success",
-      "Extra Trees": "fas fa-seedling text-success",
-      "Decision Tree": "fas fa-chart-line text-primary",
-      "KNN": "fas fa-street-view text-info",
-      "SVM (RBF)": "fas fa-vector-square text-secondary",
-      "Logistic Regression": "fas fa-chart-simple text-dark",
-      "Ridge Classifier": "fas fa-ruler text-dark",
-      "XGBoost": "fas fa-bolt text-warning",
-      "CatBoost": "fas fa-cat text-warning"
-    } %}
-    {% set INSIGHTS = {
-      "Random Forest": "Bagged trees; robust to noise and needs no feature scaling.",
-      "Extra Trees": "Randomised split thresholds; faster to fit than Random Forest.",
-      "Decision Tree": "Interpretable and fast, but a single tree overfits more readily.",
-      "KNN": "Distance-based, so it is scaled inside a pipeline; cost is at predict time.",
-      "SVM (RBF)": "Non-linear kernel; scaled inside the pipeline, which the earlier run omitted.",
-      "Logistic Regression": "Linear baseline. Needs max_iter high enough to converge.",
-      "Ridge Classifier": "Linear, no native probabilities; calibrated here so log loss is comparable.",
-      "XGBoost": "Gradient boosting. Needs integer labels, so it is wrapped in a label-encoding adapter.",
-      "CatBoost": "Ordered boosting. Slowest to fit here, but the best-calibrated probabilities."
-    } %}
-    <div class="card-custom card p-4 mb-5">
-      <h4 class="mb-3"><i class="fas fa-trophy text-warning me-2"></i> Model Accuracy Leaderboard</h4>
-
-      {% if models %}
-      <div class="table-responsive model-table">
-        <table class="table table-hover align-middle mb-0">
-          <thead>
-            <tr>
-              <th scope="col" style="width: 26%">🌾 Algorithm</th>
-              <th scope="col" style="width: 18%">Accuracy (%)</th>
-              <th scope="col" style="width: 12%">Macro-F1</th>
-              <th scope="col" style="width: 12%">Log loss</th>
-              <th scope="col">Key insight</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for m in models %}
-            {% set within_noise = loop.first or (m.accuracy_mean >= models[0].accuracy_mean - models[0].accuracy_std) %}
-            <tr>
-              <td>
-                <i class="{{ ICONS.get(m.name, 'fas fa-cube text-muted') }} model-icon"></i>
-                <strong>{{ m.name }}</strong>
-                {% if m.name == metrics.selected %}
-                <span class="badge bg-success ms-1">served</span>
-                {% endif %}
-              </td>
-              <td>
-                <span class="fw-bold {% if loop.first %}fs-5 text-success{% endif %}">{{ m.accuracy_mean }}%</span>
-                <span class="text-muted small">&plusmn; {{ m.accuracy_std }}</span>
-              </td>
-              <td>{{ m.f1_macro_mean }}%</td>
-              <td>{{ m.log_loss }}</td>
-              <td class="small">
-                {% if loop.first %}<span class="badge-best">🏆 Best</span>
-                {% elif within_noise %}<span class="badge bg-secondary">tied (within 1 SD)</span>
-                {% endif %}
-                {{ INSIGHTS.get(m.name, "") }}
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-
-      <div class="mt-3">
-        <small class="text-muted d-block">
-          <i class="fas fa-circle-info me-1"></i>
-          {{ evaluation.protocol }}. Figures are mean &plusmn; standard deviation across folds, not a
-          single hold-out split: differences smaller than the standard deviation are noise, not a ranking.
-        </small>
-        {% if evaluation.note %}
-        <small class="text-muted d-block mt-1">{{ evaluation.note }}</small>
-        {% endif %}
-        <small class="text-muted d-block mt-1">
-          Generated {{ metrics.generated_at }} &middot; scikit-learn {{ metrics.sklearn_version }} &middot;
-          dataset sha256 <code>{{ metrics.data_sha256 }}</code> &middot; serving <strong>{{ served_model }}</strong>
-        </small>
-      </div>
-      {% else %}
-      <p class="text-muted mb-0">
-        No metrics available. Run <code>python train.py</code> to generate
-        <code>artifacts/metrics.json</code>, then reload this page.
-      </p>
-      {% endif %}
-    </div>
-
-    <!-- WHERE THE MODEL ACTUALLY FAILS -->
-    {% if metrics.get('weakest_classes') and models %}
-    <div class="card-custom card p-4 mb-5">
-      <h4 class="mb-3"><i class="fas fa-triangle-exclamation text-warning me-2"></i> Where the model is weakest</h4>
-      <p class="text-muted">
-        A {{ models[0].accuracy_mean }}% average hides the error budget. These are the lowest per-class
-        F1 scores from out-of-fold predictions &mdash; the crops this model actually confuses.
-      </p>
-      <div class="row g-3">
-        {% for c in metrics.get('weakest_classes')[:4] %}
-        <div class="col-6 col-md-3">
-          <div class="border rounded p-3 text-center h-100">
-            <div class="fw-bold text-capitalize">{{ c.crop }}</div>
-            <div class="fs-4 {% if c.f1 < 95 %}text-danger{% else %}text-success{% endif %}">{{ c.f1 }}</div>
-            <small class="text-muted">F1 &middot; recall {{ c.recall }}%</small>
-          </div>
-        </div>
-        {% endfor %}
-      </div>
-    </div>
-    {% endif %}
-
-    <!-- ACCURACY VISUALIZATION -->
-    <div class="card-custom card p-4 mb-5">
-      <h4 class="mb-3"><i class="fas fa-chart-column text-success me-2"></i> Accuracy comparison bar chart</h4>
-      <div class="chart-container">
-        <canvas id="accuracyChart" width="800" height="400" style="max-width: 100%; height: auto;"></canvas>
-      </div>
-      <div class="text-center mt-3">
-        {% if models|length > 1 %}
-        {% set margin = (models[0].accuracy_mean - models[1].accuracy_mean)|round(2) %}
-        <span class="badge bg-light text-dark p-2">
-          <i class="fas fa-check-circle text-success me-1"></i>
-          {{ models[0].name }} leads {{ models[1].name }} by {{ margin }} pp
-          {% if margin < models[0].accuracy_std %}
-          &mdash; smaller than the {{ models[0].accuracy_std }} pp fold-to-fold spread, so the two are tied
-          {% endif %}
-        </span>
-        {% endif %}
-      </div>
-      <div class="text-center mt-2">
-        <small class="text-muted">Error bars show &plusmn;1 standard deviation across cross-validation folds.</small>
-      </div>
-    </div>
-
-    <!-- CLASSIFICATION REPORT CARD -->
-    <div class="card-custom card p-4 mb-5">
-      <h4 class="mb-3"><i class="fas fa-table me-2 text-success"></i> Detailed Classification Report – Random Forest
-      </h4>
-      <p class="text-secondary">Per‑class precision, recall, f1‑score on test set (660 samples). Macro avg: 0.99,
-        Weighted avg: 0.99.</p>
-      <div class="class-report-table table-responsive">
-        <table class="table table-sm table-bordered table-hover">
-          <thead>
-            <tr>
-              <th>Crop</th>
-              <th>Precision</th>
-              <th>Recall</th>
-              <th>F1-Score</th>
-              <th>Support</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>apple</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>34</td>
-            </tr>
-            <tr>
-              <td>banana</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>26</td>
-            </tr>
-            <tr>
-              <td>blackgram</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>26</td>
-            </tr>
-            <tr>
-              <td>chickpea</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>34</td>
-            </tr>
-            <tr>
-              <td>coconut</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>33</td>
-            </tr>
-            <tr>
-              <td>coffee</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>30</td>
-            </tr>
-            <tr>
-              <td>cotton</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>28</td>
-            </tr>
-            <tr>
-              <td>grapes</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>23</td>
-            </tr>
-            <tr>
-              <td>jute</td>
-              <td>0.87</td>
-              <td>1.00</td>
-              <td>0.93</td>
-              <td>34</td>
-            </tr>
-            <tr>
-              <td>kidneybeans</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>36</td>
-            </tr>
-            <tr>
-              <td>lentil</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>22</td>
-            </tr>
-            <tr>
-              <td>maize</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>26</td>
-            </tr>
-            <tr>
-              <td>mango</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>32</td>
-            </tr>
-            <tr>
-              <td>mothbeans</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>34</td>
-            </tr>
-            <tr>
-              <td>mungbean</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>30</td>
-            </tr>
-            <tr>
-              <td>muskmelon</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>24</td>
-            </tr>
-            <tr>
-              <td>orange</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>25</td>
-            </tr>
-            <tr>
-              <td>papaya</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>37</td>
-            </tr>
-            <tr>
-              <td>pigeonpeas</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>37</td>
-            </tr>
-            <tr>
-              <td>pomegranate</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>38</td>
-            </tr>
-            <tr>
-              <td>rice</td>
-              <td>1.00</td>
-              <td>0.82</td>
-              <td>0.90</td>
-              <td>28</td>
-            </tr>
-            <tr>
-              <td>watermelon</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>1.00</td>
-              <td>23</td>
-            </tr>
-          </tbody>
-          <tfoot>
-            <tr style="background:#eaf7e6;">
-              <td><strong>macro avg</strong></td>
-              <td><strong>0.99</strong></td>
-              <td><strong>0.99</strong></td>
-              <td><strong>0.99</strong></td>
-              <td><strong>660</strong></td>
-            </tr>
-            <tr style="background:#eaf7e6;">
-              <td><strong>weighted avg</strong></td>
-              <td><strong>0.99</strong></td>
-              <td><strong>0.99</strong></td>
-              <td><strong>0.99</strong></td>
-              <td><strong>660</strong></td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-      <small class="text-muted mt-2"><i class="fas fa-chart-line me-1"></i> Only 'jute' and 'rice' show slight recall
-        trade‑off (perfect precision). Overall F1‑score 0.99.</small>
-    </div>
-
-    <!-- WHY RANDOM FOREST? + extra insights -->
-    <div class="row g-4">
-      <div class="col-md-6">
-        <div class="card-custom card p-4 h-100">
-          <h4><i class="fas fa-brain me-2 text-success"></i> Why Random Forest excels?</h4>
-          <ul class="explain-list mt-3">
-            <li><i class="fas fa-check-circle text-success me-2"></i> <strong>Ensemble of 200+ trees</strong> – reduces
-              variance, prevents overfitting</li>
-            <li><i class="fas fa-check-circle text-success me-2"></i> Handles mixed numerical features without scaling
-            </li>
-            <li><i class="fas fa-check-circle text-success me-2"></i> Captures complex non-linear interactions in
-              soil‑climate data</li>
-            <li><i class="fas fa-check-circle text-success me-2"></i> Feature importance reveals key drivers (K,
-              Rainfall, pH)</li>
-            <li><i class="fas fa-chart-line me-2 text-success"></i> Repeated stratified cross-validation
-              ({% if models %}{{ models[0].accuracy_mean }}% &plusmn; {{ models[0].accuracy_std }}{% else %}not yet
-              run{% endif %}) gives an estimate with an error bar, not a single lucky split</li>
-          </ul>
-        </div>
-      </div>
-      <div class="col-md-6">
-        <div class="card-custom card p-4 h-100">
-          <h4><i class="fas fa-microchip me-2 text-info"></i> Model deployment notes</h4>
-          <p class="mt-2">
-            Trained with scikit-learn {{ metrics.sklearn_version or "—" }}. No hyperparameter search was run,
-            so these are default-configuration results and no nested cross-validation is required.
-            Currently serving <strong>{{ served_model or "no model" }}</strong>:
-          </p>
-          <div class="mt-3">
-            {% if models %}
-            <div class="d-flex justify-content-between mb-2 px-2">
-              <span>🌲 Accuracy (CV mean)</span>
-              <span class="fw-bold">{{ models[0].accuracy_mean }}% &plusmn; {{ models[0].accuracy_std }}</span>
-            </div>
-            <div class="d-flex justify-content-between mb-2 px-2">
-              <span>📊 Macro-F1</span>
-              <span class="fw-bold">{{ models[0].f1_macro_mean }}%</span>
-            </div>
-            <div class="d-flex justify-content-between mb-2 px-2">
-              <span>⚡ Log loss</span>
-              <span class="fw-bold">{{ models[0].log_loss }}</span>
-            </div>
-            {% endif %}
-            <hr>
-            <p class="small text-secondary mt-2">
-              <i class="fas fa-circle-exclamation me-1"></i>
-              <strong>Limitation.</strong> These scores describe a balanced, 2,200-row public benchmark
-              dataset with near-separable classes. They are not evidence of field accuracy. Predicted
-              probabilities are isotonic-calibrated, and readings outside the training range are flagged
-              rather than scored.
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ADDITIONAL INSIGHTS CARD -->
-    <div class="card-custom card p-4 mt-4 info-badge">
-      <div class="d-flex flex-wrap align-items-center justify-content-between">
-        <div>
-          <i class="fas fa-chart-simple fa-2x text-success me-3"></i>
-          <strong class="fs-5">Why machine learning for crop prediction?</strong>
-          <p class="mt-2 mb-0">Traditional rule‑based systems cannot capture complex nutrient‑climate interplay. ML
-            models analyze dynamic interactions, delivering precise crop suggestions and increasing farmer
-            profitability.</p>
-        </div>
-        <i class="fas fa-robot fa-3x text-success opacity-50 mt-2 mt-md-0"></i>
-      </div>
-    </div>
-
+  <div class="meta-strip">
+    <div class="meta-item"><span class="k">Protocol</span><span class="v" id="m-protocol">—</span></div>
+    <div class="meta-item"><span class="k">Models</span><span class="v num" id="m-count">—</span></div>
+    <div class="meta-item"><span class="k">Serving</span><span class="v" id="m-served">—</span></div>
+    <div class="meta-item"><span class="k">Generated</span><span class="v num" id="m-generated">—</span></div>
+    <div class="meta-item"><span class="k">scikit-learn</span><span class="v num" id="m-sk">—</span></div>
   </div>
+</header>
 
-  <footer>
-    <i class="fas fa-seedling me-1"></i> GreenIntel – AI for Sustainable Agriculture | Model performance v2.2 (updated
-    with full classification report) | © 2026
-  </footer>
+<!-- ===================== WHY NOT RMSE ===================== -->
+<section>
+  <div class="sec-head"><span class="idx">01</span>
+    <h2>Reading these metrics</h2>
+  </div>
+  <div class="notice">
+    <span>ℹ</span>
+    <div>
+      <b>This is a 22-class classification problem, so RMSE, MAE and R² do not apply</b>
+      Those metrics measure distance between a predicted number and a true number. "Predicted
+      rice, actually jute" has no distance — the error is categorical. The correct measures are
+      <b>accuracy</b> (how often the top choice is right), <b>macro-F1</b> (accuracy averaged per
+      crop, so a rare crop counts as much as a common one) and <b>log loss</b> (how well
+      calibrated the probabilities are — lower is better, and it punishes confident mistakes
+      hardest).
+    </div>
+  </div>
+</section>
 
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<!-- ===================== LEADERBOARD ===================== -->
+<section>
+  <div class="sec-head"><span class="idx">02</span>
+    <h2>Leaderboard</h2>
+  </div>
+  <p class="sec-note">
+    Figures are mean ± standard deviation across folds. Where two models sit within one standard
+    deviation of each other, the gap is noise and they are marked <span class="tag tied">tied</span>.
+  </p>
+  <div id="board">
+    <div class="state"><span class="spinner"></span>Loading benchmark results…</div>
+  </div>
+</section>
 
-  <script>
-    (function () {
-      // Rendered from artifacts/metrics.json via the /supervised route.
-      // |tojson escapes the values safely into a JS literal.
-      const labels = {{ models | map(attribute = 'name') | list | tojson }};
-      const dataValues = {{ models | map(attribute = 'accuracy_mean') | list | tojson }};
-      const errorBars = {{ models | map(attribute = 'accuracy_std') | list | tojson }};
+<!-- ===================== CALIBRATION ===================== -->
+<section>
+  <div class="sec-head"><span class="idx">03</span>
+    <h2>Accuracy is not the whole story</h2>
+  </div>
+  <p class="sec-note">
+    Log loss ranks differently from accuracy, and the difference matters. A model can pick the
+    right crop just as often while being far better at knowing when it is unsure.
+  </p>
+  <div id="calibration"></div>
+</section>
 
-      if (!labels.length) { return; }
+<!-- ===================== WEAKEST ===================== -->
+<section>
+  <div class="sec-head"><span class="idx">04</span>
+    <h2>Where the model is weakest</h2>
+  </div>
+  <p class="sec-note">
+    Per-class F1 from out-of-fold predictions. The headline average hides the error budget;
+    these are the crops that actually account for it.
+  </p>
+  <div class="card-grid" id="weakest"></div>
+</section>
 
-      const ctx = document.getElementById('accuracyChart').getContext('2d');
-      new Chart(ctx, {
-        type: 'bar',
-        data: {
-          labels: labels,
-          datasets: [{
-            label: 'Accuracy (%)',
-            data: dataValues,
-            backgroundColor: ['#2e7d32', '#4caf50', '#66bb6a', '#81c784', '#a5d6a7'],
-            borderRadius: 12,
-            barPercentage: 0.65,
-            categoryPercentage: 0.8,
-            hoverBackgroundColor: '#1b5e20'
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: true,
-          plugins: {
-            legend: { display: false },
-            tooltip: {
-              backgroundColor: '#1f3a24',
-              titleColor: '#e6f5e0',
-              bodyColor: '#ffffff',
-              callbacks: {
-                label: function (context) {
-                  return `Accuracy: ${context.raw.toFixed(3)}%`;
-                }
-              }
-            }
-          },
-          scales: {
-            y: {
-              beginAtZero: true,
-              max: 100,
-              title: { display: true, text: 'Accuracy (%)', font: { weight: 'bold', size: 13 } },
-              grid: { color: '#c8e6c9' },
-              ticks: { stepSize: 10, callback: function (val) { return val + '%'; } }
-            },
-            x: {
-              title: { display: true, text: 'Machine Learning Model', font: { weight: 'bold', size: 13 } }
-            }
-          },
-          layout: { padding: { top: 15, bottom: 10 } }
-        }
-      });
-    })();
-  </script>
+<!-- ===================== DATA QUALITY ===================== -->
+<section>
+  <div class="sec-head"><span class="idx">05</span>
+    <h2>Dataset</h2>
+  </div>
+  <div class="verdict" id="dataset"></div>
+  <div class="notice" style="margin-top:22px">
+    <span>△</span>
+    <div>
+      <b>Limitation</b>
+      These scores describe a balanced public benchmark with near-separable classes. They are not
+      evidence of field accuracy. No hyperparameter search was run, so these are
+      default-configuration baselines — and because nothing was tuned, no nested
+      cross-validation is required.
+    </div>
+  </div>
+</section>
 
-</body>
+{% endblock %}
 
-</html>
+{% block scripts %}
+<script>
+  (function () {
+    const cfg = window.GI_CONFIG;
+
+    const NOTES = {
+      'Random Forest': 'Bagged trees. Robust to noise and needs no feature scaling.',
+      'Extra Trees': 'Randomised split thresholds; faster to fit than Random Forest.',
+      'CatBoost': 'Ordered boosting. Slowest to fit here, but the best-calibrated probabilities.',
+      'XGBoost': 'Gradient boosting. Needs integer labels, so it is wrapped in a label-encoding adapter.',
+      'Decision Tree': 'Interpretable and fast, but a single tree overfits more readily.',
+      'SVM (RBF)': 'Non-linear kernel, scaled inside the pipeline so the fold statistics do not leak.',
+      'KNN': 'Distance based, so it is scaled inside the pipeline; its cost is at predict time.',
+      'Logistic Regression': 'Linear baseline. Needs max_iter high enough to actually converge.',
+      'Ridge Classifier': 'Linear, no native probabilities; calibrated here so log loss is comparable.'
+    };
+
+    function load() {
+      const box = GI.$('board');
+      box.innerHTML = '<div class="state"><span class="spinner"></span>Loading benchmark results…</div>';
+
+      GI.loadMetrics(cfg.metricsUrl).then(render)
+        .catch(err => GI.renderMetricsError(box, err, load));
+    }
+
+    function render(d) {
+      const models = d.models;
+      const best = models[0];
+      const band = best.accuracy_mean - best.accuracy_std;
+      const served = (d.served_model || '').replace(/\s*\(calibrated\)\s*/i, '').trim();
+      const ev = d.evaluation || {};
+      const dq = d.data_quality || {};
+
+      /* masthead meta */
+      GI.$('m-protocol').textContent = ev.protocol || '—';
+      GI.$('m-count').textContent = models.length;
+      GI.$('m-served').textContent = d.served_model || '—';
+      GI.$('m-generated').textContent =
+        (d.generated_at || '').replace('T', ' ').replace('+00:00', ' UTC');
+      GI.$('m-sk').textContent = d.sklearn_version || '—';
+
+      /* leaderboard */
+      GI.$('board').innerHTML =
+        '<div class="table-wrap"><table><thead><tr>' +
+        '<th>Model</th><th>Accuracy</th><th>Macro-F1</th><th>Log loss</th><th>Fit time</th><th>Note</th>' +
+        '</tr></thead><tbody>' +
+        models.map((m, i) => {
+          const tied = i > 0 && m.accuracy_mean >= band;
+          return '<tr>' +
+            '<td><span class="model-cell"><span class="swatch"></span>' + GI.esc(m.name) +
+            (i === 0 ? '<span class="tag best">best</span>' : '') +
+            (served && m.name === served ? '<span class="tag served">served</span>' : '') +
+            (tied ? '<span class="tag tied">tied</span>' : '') + '</span></td>' +
+            '<td><span class="num">' + GI.fmt(m.accuracy_mean, 2) + '%</span>' +
+            '<span class="sd num"> ±' + GI.fmt(m.accuracy_std, 2) + '</span>' +
+            '<div class="meter"><span style="width:' + m.accuracy_mean + '%"></span></div></td>' +
+            '<td class="num">' + GI.fmt(m.f1_macro_mean, 2) + '%</td>' +
+            '<td class="num">' + GI.fmt(m.log_loss, 4) + '</td>' +
+            '<td class="num">' + GI.fmt(m.fit_seconds, 2) + ' s</td>' +
+            '<td style="font-size:0.78rem;color:var(--text-faint);white-space:normal;min-width:230px">' +
+            GI.esc(NOTES[m.name] || '') + '</td></tr>';
+        }).join('') +
+        '</tbody></table></div>';
+
+      /* calibration: rank by log loss instead of accuracy */
+      const byLoss = models.slice().sort((a, b) => a.log_loss - b.log_loss);
+      const maxLoss = Math.max.apply(null, models.map(m => m.log_loss));
+      const bestLoss = byLoss[0];
+      const accLeader = best.name;
+
+      GI.$('calibration').innerHTML =
+        (bestLoss.name !== accLeader
+          ? '<div class="notice good" style="margin-bottom:22px"><span>◆</span><div>' +
+          '<b>' + GI.esc(bestLoss.name) + ' is the better-calibrated model</b>' +
+          'It ranks ' + (models.findIndex(m => m.name === bestLoss.name) + 1) +
+          ' on accuracy but first on log loss (' + GI.fmt(bestLoss.log_loss, 4) + ' against ' +
+          GI.fmt(best.log_loss, 4) + ' for ' + GI.esc(accLeader) + '). Its confidence values are ' +
+          'closer to the truth, which matters more than rank when a user reads the percentage.' +
+          '</div></div>'
+          : '') +
+        '<div style="max-width:620px">' +
+        byLoss.map(m =>
+          '<div class="bar-row"><span class="lbl">' + GI.esc(m.name) + '</span>' +
+          '<span class="val num">' + GI.fmt(m.log_loss, 4) + '</span>' +
+          '<span class="bar-track"><span style="width:' +
+          ((m.log_loss / maxLoss) * 100) + '%;background:' +
+          (m.log_loss <= bestLoss.log_loss * 1.5 ? 'var(--sage)' : 'var(--amber)') +
+          '"></span></span></div>').join('') +
+        '<p class="sec-note" style="margin-top:14px">Log loss, lower is better. ' +
+        'Shorter bars are better calibrated.</p></div>';
+
+      /* weakest classes */
+      const weak = (d.weakest_classes || []).filter(c => c.f1 < 100).slice(0, 4);
+      GI.$('weakest').innerHTML = weak.length
+        ? weak.map(c =>
+          '<article class="tilt"><div class="layer">' +
+          '<div class="card-title" style="text-transform:capitalize">' + GI.esc(c.crop) + '</div>' +
+          '<div class="card-sub">out-of-fold</div>' +
+          '<div class="kv">' +
+          '<div class="kv-row"><span class="k">F1</span><span class="v num" style="color:' +
+          (c.f1 < 95 ? 'var(--rose)' : 'var(--sage)') + '">' + GI.fmt(c.f1, 2) + '</span></div>' +
+          '<div class="kv-row"><span class="k">Recall</span><span class="v num">' +
+          GI.fmt(c.recall, 1) + '%</span></div>' +
+          '</div></div></article>').join('')
+        : '<p class="sec-note">No class scored below 100 — unusual, and worth checking for leakage.</p>';
+
+      /* dataset card */
+      GI.$('dataset').innerHTML =
+        [['Rows', dq.rows_after_dedupe, 'after de-duplication'],
+        ['Classes', dq.n_classes, 'crop types'],
+        ['Duplicates', dq.exact_duplicate_rows, 'exact repeated rows'],
+        ['Nulls', dq.null_cells, 'missing cells'],
+        ['Imbalance', dq.class_imbalance_ratio, 'largest / smallest class']]
+          .map(([k, v, sub]) =>
+            '<div class="fig"><span class="k">' + k + '</span>' +
+            '<div class="v num" style="font-size:2rem">' + (v !== undefined && v !== null ? v : '—') + '</div>' +
+            '<span class="sub">' + sub + '</span></div>').join('');
+    }
+
+    load();
+  })();
+</script>
+{% endblock %}

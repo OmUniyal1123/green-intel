@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from flask import Blueprint, current_app, render_template
 
 from ..extensions import model_service
 
 pages_bp = Blueprint("pages", __name__)
+
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 
 @pages_bp.route("/")
@@ -16,12 +20,94 @@ def home():
 
 @pages_bp.route("/analysis")
 def analysis():
-    return render_template("analysis.html")
+    metrics = current_app.config.get("MODEL_METRICS") or {}
+    return render_template(
+        "analysis.html",
+        metrics=metrics,
+        per_class_f1=metrics.get("per_class_f1") or {},
+        weakest=metrics.get("weakest_classes") or [],
+        support=model_service.support,
+        climate_envelope=metrics.get("climate_envelope") or {},
+    )
+
+
+@pages_bp.route("/climate")
+def climate():
+    """
+    Indian climate parameters explorer.
+
+    Shows two ranges side by side and never conflates them: the envelope of
+    conditions that occur in India, and the narrower slice this model was
+    actually trained on. The gap between them is the honest limit of what the
+    recommender can answer for, so it gets its own page rather than a footnote.
+    """
+    metrics = current_app.config.get("MODEL_METRICS") or {}
+    return render_template(
+        "climate.html",
+        metrics=metrics,
+        support=model_service.support,
+        climate_envelope=metrics.get("climate_envelope") or {},
+        data_quality=metrics.get("data_quality") or {},
+    )
 
 
 @pages_bp.route("/msp")
 def msp():
-    return render_template("msp.html")
+    """
+    Minimum Support Price trends, read from the dataset rather than typed in.
+
+    The previous template carried twelve years of prices for nine commodities
+    as JavaScript literals. Hardcoded numbers stop being true the moment the
+    source updates and nobody notices, so the figures now come from
+    Dataset/RS_Session_266_AU_121_B_i.csv at request time.
+    """
+    return render_template("msp.html", **_load_msp())
+
+
+def _load_msp() -> dict:
+    import pandas as pd
+
+    path = BASE_DIR / "Dataset" / "RS_Session_266_AU_121_B_i.csv"
+    try:
+        df = pd.read_csv(path)
+    except Exception as exc:  # noqa: BLE001 - a missing dataset must not 500
+        current_app.logger.error("MSP dataset unavailable: %s", exc)
+        return {"msp_error": f"Could not read {path.name}", "msp_rows": [], "msp_years": []}
+
+    df.columns = df.columns.str.strip()
+
+    # Select year columns BY NAME. A positional slice silently changes meaning
+    # the moment a derived column is added -- the exact bug fixed in Model.ipynb.
+    year_cols = [c for c in df.columns if c.strip().upper().startswith("KMS")]
+    growth_col = next((c for c in df.columns if "increase" in c.lower()), None)
+
+    rows = []
+    for _, r in df.iterrows():
+        series = [None if pd.isna(r[c]) else float(r[c]) for c in year_cols]
+        valid = [v for v in series if v is not None]
+        if not valid:
+            continue
+        rows.append({
+            "commodity": str(r["Commodities"]).strip(),
+            "series": series,
+            "latest": valid[-1],
+            "first": valid[0],
+            "growth_pct": (None if not growth_col or pd.isna(r[growth_col])
+                           else round(float(r[growth_col]), 1)),
+            # Coefficient of variation, not raw variance: variance alone just
+            # ranks expensive crops as "unstable" because their rupee values
+            # are larger.
+            "cv": (round(float(pd.Series(valid).std() / pd.Series(valid).mean()), 4)
+                   if len(valid) > 1 and pd.Series(valid).mean() else None),
+        })
+
+    rows.sort(key=lambda r: -(r["latest"] or 0))
+    return {
+        "msp_error": None,
+        "msp_rows": rows,
+        "msp_years": [c.replace("KMS", "").strip() for c in year_cols],
+        "msp_source": path.name,
+    }
 
 
 @pages_bp.route("/cube")

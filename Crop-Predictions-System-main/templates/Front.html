@@ -566,9 +566,28 @@
             opacity: 0.9;
         }
     </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='editorial.css') }}">
 </head>
 
 <body>
+  <nav class="topbar" aria-label="Primary">
+    <div class="topbar-inner">
+      <a class="brand" href="{{ url_for('pages.home') }}">
+        <span class="brand-mark">GREEN <em>Intel</em></span>
+        <span class="brand-sub">Crop Intelligence</span>
+      </a>
+      <div class="nav">
+        <a href="{{ url_for('pages.home') }}">Overview</a>
+        <a href="{{ url_for('api.predict') }}">Recommend</a>
+        <a href="{{ url_for('pages.climate') }}">Climate</a>
+        <a href="{{ url_for('pages.supervised') }}">Models</a>
+        <a href="{{ url_for('pages.analysis') }}">Analysis</a>
+        <a href="{{ url_for('api.upload') }}">Batch</a>
+        <a href="{{ url_for('pages.msp') }}">Prices</a>
+      </div>
+    </div>
+  </nav>
+
 
     <!-- GreenIntel header (links back to your Flask app) -->
     <div id="greenintel-header">

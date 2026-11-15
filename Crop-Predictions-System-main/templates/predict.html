@@ -1,1579 +1,681 @@
-<!DOCTYPE html>
-<html lang="en">
-
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Crop Recommendation — GREEN Intel</title>
-  <meta name="description"
-    content="Soil and climate driven crop recommendation, with the model's training range and benchmark leaderboard shown alongside every prediction.">
-  <meta name="csrf-token" content="{{ csrf_token() }}">
-
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link
-    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap"
-    rel="stylesheet">
-
-  {#
-    Defaults for every variable this page reads. templates/ has historically
-    been shared with more than one app, and Jinja raises the moment you read an
-    attribute off an undefined value or pipe one through a filter. A page that
-    cannot render its context should degrade, not disappear.
-  #}
-  {% set support = support | default({}, true) %}
-  {% set climate_envelope = climate_envelope | default({}, true) %}
-  {% set hard_limits = hard_limits | default({}, true) %}
-  {% set crop_classes = crop_classes | default([], true) %}
-  {% set metrics_url = metrics_url | default('/artifacts/metrics.json', true) %}
-  {% set feedback_url = feedback_url | default('', true) %}
-  {% set served_model = served_model | default('', true) %}
-
-  <style>
-    /* ===================================================================
-       Design language
-
-         - One display serif (Instrument Serif), one grotesque (Plus Jakarta).
-         - Colour is structural: terracotta = heat, teal = water, amber = a
-           caveat you must read, sage = confirmed good.
-         - Hairlines and whitespace divide. No boxes nested in boxes.
-         - Motion answers the pointer. Nothing loops, pulses or drifts.
-       =================================================================== */
-
-    :root {
-      --void: #0a0b0e;
-      --ink-1: #101218;
-      --ink-2: #15181f;
-      --ink-3: #1b1f27;
-      --rule: #23272f;
-      --rule-soft: #191c23;
-
-      --text: #efe9dd;
-      --text-dim: #9b958a;
-      --text-faint: #65605a;
-
-      --terracotta: #cf6b43;
-      --teal: #5d93a8;
-      --amber: #c99a4e;
-      --sage: #7fa37a;
-      --rose: #b4607a;
-
-      --serif: "Instrument Serif", Georgia, "Times New Roman", serif;
-      --sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-
-      --gutter: clamp(20px, 5vw, 72px);
-      --maxw: 1180px;
-    }
-
-    *,
-    *::before,
-    *::after {
-      box-sizing: border-box;
-    }
-
-    body {
-      margin: 0;
-      background: var(--void);
-      color: var(--text);
-      font-family: var(--sans);
-      font-weight: 300;
-      font-size: 15px;
-      line-height: 1.65;
-      -webkit-font-smoothing: antialiased;
-      overflow-x: hidden;
-    }
-
-    /* One static, very low-contrast field wash. It does not animate. */
-    body::before {
-      content: "";
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 0;
-      background:
-        radial-gradient(1100px 620px at 16% -8%, rgba(207, 107, 67, 0.055), transparent 62%),
-        radial-gradient(900px 560px at 90% 4%, rgba(93, 147, 168, 0.045), transparent 60%);
-    }
-
-    .shell {
-      position: relative;
-      z-index: 1;
-      max-width: var(--maxw);
-      margin: 0 auto;
-      padding: 0 var(--gutter) 110px;
-    }
-
-    /* ---------- type ---------- */
-
-    .eyebrow {
-      font-size: 0.665rem;
-      font-weight: 600;
-      letter-spacing: 0.22em;
-      text-transform: uppercase;
-      color: var(--text-faint);
-      margin: 0;
-    }
-
-    h1 {
-      font-family: var(--serif);
-      font-weight: 400;
-      font-size: clamp(2.6rem, 6.4vw, 4.6rem);
-      line-height: 1;
-      letter-spacing: -0.02em;
-      margin: 0.2em 0 0;
-    }
-
-    h1 em {
-      font-style: italic;
-      color: var(--terracotta);
-    }
-
-    h2 {
-      font-family: var(--serif);
-      font-weight: 400;
-      font-size: clamp(1.5rem, 2.8vw, 2.15rem);
-      line-height: 1.12;
-      letter-spacing: -0.012em;
-      margin: 0;
-    }
-
-    h3 {
-      font-size: 0.7rem;
-      font-weight: 600;
-      letter-spacing: 0.17em;
-      text-transform: uppercase;
-      color: var(--text-dim);
-      margin: 0 0 16px;
-    }
-
-    .dek {
-      font-size: clamp(0.98rem, 1.4vw, 1.12rem);
-      color: var(--text-dim);
-      max-width: 62ch;
-      margin: 24px 0 0;
-    }
-
-    .num {
-      font-variant-numeric: tabular-nums;
-      font-feature-settings: "tnum" 1;
-    }
-
-    code {
-      font-family: ui-monospace, "SF Mono", Consolas, monospace;
-      font-size: 0.86em;
-      color: var(--amber);
-      background: rgba(201, 154, 78, 0.08);
-      padding: 1px 5px;
-      border-radius: 3px;
-    }
-
-    a {
-      color: var(--teal);
-      text-underline-offset: 3px;
-    }
-
-    /* ---------- masthead ---------- */
-
-    header.masthead {
-      padding: clamp(48px, 8vw, 92px) 0 0;
-    }
-
-    .rule-top {
-      height: 1px;
-      background: linear-gradient(90deg, var(--terracotta), var(--rule) 22%, var(--rule) 78%, var(--teal));
-      opacity: 0.55;
-      margin-bottom: 28px;
-    }
-
-    .meta-strip {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0 32px;
-      margin-top: 38px;
-      padding-top: 18px;
-      border-top: 1px solid var(--rule-soft);
-    }
-
-    .meta-item {
-      padding: 6px 0;
-    }
-
-    .meta-item .k {
-      display: block;
-      font-size: 0.6rem;
-      letter-spacing: 0.17em;
-      text-transform: uppercase;
-      color: var(--text-faint);
-    }
-
-    .meta-item .v {
-      font-size: 0.85rem;
-      color: var(--text-dim);
-    }
-
-    /* ---------- sections ---------- */
-
-    section {
-      margin-top: clamp(56px, 8vw, 96px);
-    }
-
-    .sec-head {
-      display: flex;
-      align-items: baseline;
-      gap: 16px;
-      margin-bottom: 26px;
-      padding-bottom: 14px;
-      border-bottom: 1px solid var(--rule-soft);
-    }
-
-    .sec-head .idx {
-      font-family: var(--serif);
-      font-size: 0.9rem;
-      color: var(--terracotta);
-      opacity: 0.8;
-    }
-
-    .sec-note {
-      color: var(--text-dim);
-      max-width: 72ch;
-      margin: -8px 0 26px;
-      font-size: 0.9rem;
-    }
-
-    /* ---------- form ---------- */
-
-    .field-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-      gap: 22px 20px;
-    }
-
-    .field {
-      display: flex;
-      flex-direction: column;
-    }
-
-    .field-label {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 10px;
-      font-size: 0.78rem;
-      font-weight: 500;
-      color: var(--text);
-      margin-bottom: 8px;
-    }
-
-    .field-unit {
-      font-size: 0.66rem;
-      color: var(--text-faint);
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-    }
-
-    .field-wrap {
-      position: relative;
-    }
-
-    input[type="number"] {
-      width: 100%;
-      background: var(--ink-1);
-      border: 1px solid var(--rule);
-      border-radius: 6px;
-      color: var(--text);
-      font-family: var(--sans);
-      font-size: 1rem;
-      font-weight: 400;
-      font-variant-numeric: tabular-nums;
-      padding: 12px 42px 12px 14px;
-      transition: border-color 0.2s ease, background 0.2s ease;
-      -moz-appearance: textfield;
-    }
-
-    input[type="number"]::-webkit-outer-spin-button,
-    input[type="number"]::-webkit-inner-spin-button {
-      -webkit-appearance: none;
-      margin: 0;
-    }
-
-    input[type="number"]:focus {
-      outline: none;
-      border-color: var(--teal);
-      background: var(--ink-2);
-    }
-
-    input.invalid {
-      border-color: var(--rose);
-    }
-
-    input.warn {
-      border-color: var(--amber);
-    }
-
-    .pip {
-      position: absolute;
-      right: 13px;
-      top: 50%;
-      transform: translateY(-50%);
-      font-size: 0.78rem;
-      font-weight: 700;
-      opacity: 0;
-      transition: opacity 0.2s ease;
-    }
-
-    .pip.show {
-      opacity: 1;
-    }
-
-    .pip.ok {
-      color: var(--sage);
-    }
-
-    .pip.err {
-      color: var(--rose);
-    }
-
-    .pip.warn {
-      color: var(--amber);
-      cursor: help;
-    }
-
-    .field-ranges {
-      margin-top: 7px;
-      font-size: 0.68rem;
-      line-height: 1.55;
-      color: var(--text-faint);
-    }
-
-    .field-ranges b {
-      color: var(--text-dim);
-      font-weight: 500;
-    }
-
-    .actions {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      flex-wrap: wrap;
-      margin-top: 32px;
-      padding-top: 24px;
-      border-top: 1px solid var(--rule-soft);
-    }
-
-    button {
-      font-family: var(--sans);
-      cursor: pointer;
-      border-radius: 6px;
-      transition: background 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
-    }
-
-    .btn-primary {
-      background: var(--terracotta);
-      border: 1px solid var(--terracotta);
-      color: #0a0b0e;
-      font-weight: 600;
-      font-size: 0.86rem;
-      letter-spacing: 0.02em;
-      padding: 12px 26px;
-    }
-
-    .btn-primary:hover:not(:disabled) {
-      background: #dd7850;
-    }
-
-    .btn-primary:disabled {
-      opacity: 0.38;
-      cursor: not-allowed;
-    }
-
-    .btn-ghost {
-      background: transparent;
-      border: 1px solid var(--rule);
-      color: var(--text-dim);
-      font-size: 0.82rem;
-      padding: 11px 20px;
-    }
-
-    .btn-ghost:hover {
-      border-color: var(--text-faint);
-      color: var(--text);
-    }
-
-    .hint {
-      font-size: 0.78rem;
-      color: var(--text-faint);
-      margin-left: auto;
-    }
-
-    /* ---------- result ---------- */
-
-    #result {
-      display: none;
-      margin-top: 34px;
-    }
-
-    #result.show {
-      display: block;
-    }
-
-    .result-head {
-      display: flex;
-      align-items: center;
-      gap: 20px;
-      padding-bottom: 22px;
-      border-bottom: 1px solid var(--rule-soft);
-    }
-
-    .result-emoji {
-      font-size: 2.9rem;
-      line-height: 1;
-    }
-
-    .result-label {
-      font-size: 0.6rem;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--text-faint);
-    }
-
-    .result-crop {
-      font-family: var(--serif);
-      font-size: clamp(2rem, 4.4vw, 3rem);
-      line-height: 1.04;
-      text-transform: capitalize;
-      margin-top: 3px;
-    }
-
-    .conf-wrap {
-      margin-left: auto;
-      text-align: right;
-      min-width: 130px;
-    }
-
-    .conf-val {
-      font-family: var(--serif);
-      font-size: 2.1rem;
-      line-height: 1;
-      color: var(--teal);
-    }
-
-    .conf-bar {
-      height: 3px;
-      background: var(--ink-3);
-      border-radius: 2px;
-      overflow: hidden;
-      margin-top: 9px;
-    }
-
-    .conf-bar span {
-      display: block;
-      height: 100%;
-      background: var(--teal);
-      width: 0;
-      transition: width 0.85s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    .notice {
-      display: flex;
-      gap: 12px;
-      padding: 16px 18px;
-      margin-top: 22px;
-      border-radius: 6px;
-      font-size: 0.85rem;
-      line-height: 1.55;
-      border: 1px solid rgba(201, 154, 78, 0.3);
-      border-left: 2px solid var(--amber);
-      background: rgba(201, 154, 78, 0.05);
-      color: var(--text-dim);
-    }
-
-    .notice.severe {
-      border-color: rgba(180, 96, 122, 0.35);
-      border-left-color: var(--rose);
-      background: rgba(180, 96, 122, 0.06);
-    }
-
-    .notice b {
-      color: var(--text);
-      font-weight: 600;
-      display: block;
-      margin-bottom: 3px;
-    }
-
-    .alts {
-      margin-top: 24px;
-    }
-
+{% extends "_layout.html" %}
+{% set active_page = 'predict' %}
+
+{% block title %}Crop Recommendation — GREEN Intel{% endblock %}
+{% block description %}Enter seven soil and climate readings for a crop recommendation with calibrated confidence and
+an explicit out-of-range warning.{% endblock %}
+
+{% set support = support | default({}, true) %}
+{% set climate_envelope = climate_envelope | default({}, true) %}
+{% set hard_limits = hard_limits | default({}, true) %}
+{% set crop_classes = crop_classes | default([], true) %}
+{% set feedback_url = feedback_url | default('', true) %}
+
+{% block styles %}
+<style>
+  /* Page-specific only. Everything structural lives in editorial.css. */
+
+  .field-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 22px 20px;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .field-label {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--text);
+    margin-bottom: 8px;
+  }
+
+  .field-unit {
+    font-size: 0.66rem;
+    color: var(--text-faint);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .field-wrap {
+    position: relative;
+  }
+
+  input[type="number"] {
+    width: 100%;
+    background: var(--ink-1);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 1rem;
+    font-variant-numeric: tabular-nums;
+    padding: 12px 42px 12px 14px;
+    transition: border-color 0.2s ease, background 0.2s ease;
+    -moz-appearance: textfield;
+  }
+
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"]:focus {
+    outline: none;
+    border-color: var(--teal);
+    background: var(--ink-2);
+  }
+
+  input.invalid {
+    border-color: var(--rose);
+  }
+
+  input.warn {
+    border-color: var(--amber);
+  }
+
+  .pip {
+    position: absolute;
+    right: 13px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 0.78rem;
+    font-weight: 700;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+
+  .pip.show {
+    opacity: 1;
+  }
+
+  .pip.ok {
+    color: var(--sage);
+  }
+
+  .pip.err {
+    color: var(--rose);
+  }
+
+  .pip.warn {
+    color: var(--amber);
+    cursor: help;
+  }
+
+  .field-ranges {
+    margin-top: 7px;
+    font-size: 0.68rem;
+    line-height: 1.55;
+    color: var(--text-faint);
+  }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-top: 32px;
+    padding-top: 24px;
+    border-top: 1px solid var(--rule-soft);
+  }
+
+  .hint {
+    font-size: 0.78rem;
+    color: var(--text-faint);
+    margin-left: auto;
+  }
+
+  #result {
+    display: none;
+    margin-top: 34px;
+  }
+
+  #result.show {
+    display: block;
+  }
+
+  .result-head {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding-bottom: 22px;
+    border-bottom: 1px solid var(--rule-soft);
+    flex-wrap: wrap;
+  }
+
+  .result-emoji {
+    font-size: 2.9rem;
+    line-height: 1;
+  }
+
+  .result-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+  }
+
+  .result-crop {
+    font-family: var(--serif);
+    font-size: clamp(2rem, 4.4vw, 3rem);
+    line-height: 1.04;
+    text-transform: capitalize;
+    margin-top: 3px;
+  }
+
+  .conf-wrap {
+    margin-left: auto;
+    text-align: right;
+    min-width: 130px;
+  }
+
+  .conf-val {
+    font-family: var(--serif);
+    font-size: 2.1rem;
+    line-height: 1;
+    color: var(--teal);
+  }
+
+  .conf-bar {
+    height: 3px;
+    background: var(--ink-3);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-top: 9px;
+  }
+
+  .conf-bar span {
+    display: block;
+    height: 100%;
+    background: var(--teal);
+    width: 0;
+    transition: width 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .alt {
+    display: grid;
+    grid-template-columns: 150px 1fr 56px;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.82rem;
+    margin-bottom: 9px;
+    text-transform: capitalize;
+  }
+
+  .alt-track {
+    height: 3px;
+    background: var(--ink-3);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .alt-track span {
+    display: block;
+    height: 100%;
+    background: var(--text-faint);
+    border-radius: 2px;
+  }
+
+  .alt-pct {
+    text-align: right;
+    color: var(--text-faint);
+    font-size: 0.75rem;
+  }
+
+  .chips {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 8px;
+    margin-top: 24px;
+  }
+
+  .chip {
+    background: var(--ink-1);
+    border: 1px solid var(--rule-soft);
+    border-radius: 6px;
+    padding: 9px 10px;
+    text-align: center;
+  }
+
+  .chip .k {
+    font-size: 0.58rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+  }
+
+  .chip .v {
+    font-size: 0.88rem;
+    margin-top: 2px;
+  }
+
+  .feedback {
+    margin-top: 26px;
+    padding-top: 20px;
+    border-top: 1px solid var(--rule-soft);
+  }
+
+  .fb-row {
+    display: flex;
+    gap: 9px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .fb-input {
+    background: var(--ink-1);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 0.82rem;
+    padding: 9px 12px;
+    min-width: 170px;
+  }
+
+  .fb-thanks {
+    font-size: 0.84rem;
+    color: var(--sage);
+    font-weight: 500;
+  }
+
+  @media (max-width: 600px) {
     .alt {
-      display: grid;
-      grid-template-columns: 150px 1fr 56px;
-      align-items: center;
-      gap: 12px;
-      font-size: 0.82rem;
-      margin-bottom: 9px;
-      text-transform: capitalize;
+      grid-template-columns: 110px 1fr 48px;
     }
-
-    .alt-track {
-      height: 3px;
-      background: var(--ink-3);
-      border-radius: 2px;
-      overflow: hidden;
-    }
-
-    .alt-track span {
-      display: block;
-      height: 100%;
-      background: var(--text-faint);
-      border-radius: 2px;
-    }
-
-    .alt-pct {
-      text-align: right;
-      color: var(--text-faint);
-      font-size: 0.75rem;
-    }
-
-    .chips {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-      gap: 8px;
-      margin-top: 24px;
-    }
-
-    .chip {
-      background: var(--ink-1);
-      border: 1px solid var(--rule-soft);
-      border-radius: 6px;
-      padding: 9px 10px;
-      text-align: center;
-    }
-
-    .chip .k {
-      font-size: 0.58rem;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--text-faint);
-    }
-
-    .chip .v {
-      font-size: 0.88rem;
-      margin-top: 2px;
-    }
-
-    .feedback {
-      margin-top: 26px;
-      padding-top: 20px;
-      border-top: 1px solid var(--rule-soft);
-    }
-
-    .feedback .q {
-      font-size: 0.82rem;
-      color: var(--text-dim);
-      margin-bottom: 11px;
-    }
-
-    .fb-row {
-      display: flex;
-      gap: 9px;
-      flex-wrap: wrap;
-      align-items: center;
-    }
-
-    .fb-input {
-      background: var(--ink-1);
-      border: 1px solid var(--rule);
-      border-radius: 6px;
-      color: var(--text);
-      font-family: var(--sans);
-      font-size: 0.82rem;
-      padding: 9px 12px;
-      min-width: 170px;
-    }
-
-    .fb-thanks {
-      font-size: 0.84rem;
-      color: var(--sage);
-      font-weight: 500;
-    }
-
-    /* ---------- tilt cards ---------- */
-
-    .card-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(252px, 1fr));
-      gap: 16px;
-    }
-
-    .tilt {
-      position: relative;
-      background: linear-gradient(165deg, var(--ink-2), var(--ink-1));
-      border: 1px solid var(--rule);
-      border-radius: 8px;
-      padding: 22px 20px 20px;
-      transform-style: preserve-3d;
-      transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
-        border-color 0.3s ease, box-shadow 0.4s ease;
-      will-change: transform;
-    }
-
-    /* Pointer-tracked sheen, driven by --mx/--my written on mousemove.
-       With no pointer it simply never appears. */
-    .tilt::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-radius: 8px;
-      opacity: 0;
-      transition: opacity 0.35s ease;
-      pointer-events: none;
-      background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%),
-          rgba(255, 255, 255, 0.055), transparent 42%);
-    }
-
-    .tilt:hover::before {
-      opacity: 1;
-    }
-
-    .tilt:hover {
-      border-color: #30353f;
-      box-shadow: 0 22px 48px -26px rgba(0, 0, 0, 0.9);
-    }
-
-    .tilt .layer {
-      transform: translateZ(26px);
-    }
-
-    .param-icon {
-      font-size: 1.1rem;
-      opacity: 0.85;
-    }
-
-    .param-name {
-      font-family: var(--serif);
-      font-size: 1.32rem;
-      line-height: 1.15;
-      margin: 8px 0 3px;
-    }
-
-    .param-sub {
-      font-size: 0.7rem;
-      color: var(--text-faint);
-      letter-spacing: 0.04em;
-    }
-
-    .range-block {
-      margin-top: 17px;
-      padding-top: 15px;
-      border-top: 1px solid var(--rule-soft);
-    }
-
-    .range-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 10px;
-      font-size: 0.76rem;
-      margin-bottom: 7px;
-    }
-
-    .range-row .k {
-      color: var(--text-faint);
-    }
-
-    .range-row .v {
-      font-weight: 500;
-    }
-
-    .range-row.india .v {
-      color: var(--terracotta);
-    }
-
-    .range-row.model .v {
-      color: var(--teal);
-    }
-
-    /* Two-tier scale: the full Indian envelope, with the slice the model was
-       actually trained on marked inside it. */
-    .scale {
-      position: relative;
-      height: 5px;
-      background: var(--ink-3);
-      border-radius: 3px;
-      margin-top: 13px;
-      overflow: hidden;
-    }
-
-    .scale .envelope {
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(90deg, rgba(207, 107, 67, 0.22), rgba(207, 107, 67, 0.42));
-    }
-
-    .scale .trained {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      background: var(--teal);
-      border-radius: 3px;
-    }
-
-    .scale-caption {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.62rem;
-      color: var(--text-faint);
-      margin-top: 6px;
-    }
-
-    /* ---------- leaderboard ---------- */
-
-    .table-wrap {
-      overflow-x: auto;
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.85rem;
-    }
-
-    th {
-      text-align: left;
-      font-size: 0.59rem;
-      font-weight: 600;
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
-      color: var(--text-faint);
-      padding: 0 16px 11px 0;
-      border-bottom: 1px solid var(--rule);
-      white-space: nowrap;
-    }
-
-    td {
-      padding: 14px 16px 14px 0;
-      border-bottom: 1px solid var(--rule-soft);
-      vertical-align: middle;
-    }
-
-    tbody tr:hover td {
-      background: rgba(255, 255, 255, 0.016);
-    }
-
-    .model-cell {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 500;
-      white-space: nowrap;
-    }
-
-    .swatch {
-      width: 3px;
-      height: 21px;
-      border-radius: 1px;
-      flex: none;
-      background: var(--teal);
-    }
-
-    .tag {
-      font-size: 0.55rem;
-      letter-spacing: 0.13em;
-      text-transform: uppercase;
-      padding: 2px 6px;
-      border-radius: 2px;
-      font-weight: 700;
-      color: var(--void);
-    }
-
-    .tag.best {
-      background: var(--sage);
-    }
-
-    .tag.served {
-      background: var(--teal);
-    }
-
-    .tag.tied {
-      background: var(--rule);
-      color: var(--text-dim);
-    }
-
-    .sd {
-      color: var(--text-faint);
-      font-size: 0.78em;
-    }
-
-    .meter {
-      height: 3px;
-      background: var(--ink-3);
-      border-radius: 2px;
-      overflow: hidden;
-      min-width: 86px;
-      margin-top: 6px;
-    }
-
-    .meter span {
-      display: block;
-      height: 100%;
-      background: var(--teal);
-      border-radius: 2px;
-      transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    /* loading / error states for the leaderboard */
-    .state {
-      padding: 34px 26px;
-      border: 1px dashed var(--rule);
-      border-radius: 8px;
-      text-align: center;
-      color: var(--text-dim);
-      font-size: 0.88rem;
-    }
-
-    .state b {
-      display: block;
-      color: var(--text);
-      font-weight: 600;
-      margin-bottom: 7px;
-    }
-
-    .spinner {
-      width: 15px;
-      height: 15px;
-      border: 2px solid var(--rule);
-      border-top-color: var(--teal);
-      border-radius: 50%;
-      display: inline-block;
-      vertical-align: -2px;
-      margin-right: 8px;
-      animation: spin 0.8s linear infinite;
-    }
-
-    @keyframes spin {
-      to {
-        transform: rotate(360deg);
-      }
-    }
-
-    .toast {
-      position: fixed;
-      left: 50%;
-      bottom: 26px;
-      transform: translate(-50%, 140%);
-      background: var(--ink-2);
-      border: 1px solid var(--rose);
-      border-left: 2px solid var(--rose);
-      border-radius: 6px;
-      padding: 13px 20px;
-      font-size: 0.84rem;
-      color: var(--text);
-      max-width: min(560px, 92vw);
-      z-index: 50;
-      transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
-      box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.9);
-    }
-
-    .toast.show {
-      transform: translate(-50%, 0);
-    }
-
-    footer {
-      margin-top: clamp(60px, 8vw, 96px);
-      padding-top: 24px;
-      border-top: 1px solid var(--rule-soft);
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 14px;
-      font-size: 0.75rem;
-      color: var(--text-faint);
-    }
-
-    footer a {
-      color: var(--text-faint);
-    }
-
-    @media (max-width: 600px) {
-      .alt {
-        grid-template-columns: 110px 1fr 48px;
-      }
-
-      .conf-wrap {
-        min-width: 100px;
-      }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-
-      *,
-      *::before,
-      *::after {
-        transition: none !important;
-        animation: none !important;
-      }
-
-      .tilt {
-        transform: none !important;
-      }
-    }
-  </style>
-</head>
-
-<body>
-  <div class="shell">
-
-    <!-- ========================= MASTHEAD ========================= -->
-    <header class="masthead">
-      <div class="rule-top"></div>
-      <p class="eyebrow">GREEN Intel · Crop Recommendation</p>
-      <h1>Seven readings,<br><em>one recommendation</em></h1>
-      <p class="dek">
-        Enter soil nutrients and local climate. The model returns a crop, a calibrated
-        confidence, and — where your readings fall outside what it was trained on — a
-        plain warning that it is extrapolating rather than predicting.
-      </p>
-
-      <div class="meta-strip">
-        <div class="meta-item"><span class="k">Serving</span><span class="v"
-            id="m-model">{{ served_model or 'checking…' }}</span></div>
-        <div class="meta-item"><span class="k">Crop classes</span><span class="v num"
-            id="m-classes">{{ crop_classes | length }}</span></div>
-        <div class="meta-item"><span class="k">Protocol</span><span class="v" id="m-protocol">—</span></div>
-        <div class="meta-item"><span class="k">Benchmarked</span><span class="v num" id="m-nmodels">—</span></div>
-      </div>
-    </header>
-
-    <!-- ========================= 01 · INPUTS ========================= -->
-    <section>
-      <div class="sec-head">
-        <span class="idx">01</span>
-        <h2>Soil &amp; climate readings</h2>
-      </div>
-      <p class="sec-note">
-        Each field shows two ranges. <b style="color:var(--teal)">Trained</b> is the span the
-        model actually learned from; <b style="color:var(--terracotta)">India</b> is the wider
-        envelope real conditions reach. Values between the two are accepted and answered, but
-        flagged — the model has never seen them.
-      </p>
-
-      <form id="predict-form" novalidate>
-        <div class="field-grid" id="fields"></div>
-
-        <div class="actions">
-          <button type="submit" class="btn-primary" id="submit-btn" disabled>Recommend a crop</button>
-          <button type="button" class="btn-ghost" id="reset-btn">Reset</button>
-          <button type="button" class="btn-ghost" id="sample-btn">Load a sample reading</button>
-          <span class="hint" id="hint">Fill all 7 fields</span>
-        </div>
-      </form>
-
-      <!-- result -->
-      <div id="result" aria-live="polite">
-        <div class="result-head">
-          <div class="result-emoji" id="r-emoji">🌾</div>
-          <div>
-            <div class="result-label">Recommended crop</div>
-            <div class="result-crop" id="r-crop">—</div>
-          </div>
-          <div class="conf-wrap">
-            <div class="result-label">Confidence</div>
-            <div class="conf-val num" id="r-conf">—</div>
-            <div class="conf-bar"><span id="r-conf-bar"></span></div>
-          </div>
-        </div>
-
-        <div class="notice" id="r-notice" hidden>
-          <span id="r-notice-icon">⚠</span>
-          <div>
-            <b id="r-notice-title"></b>
-            <span id="r-notice-body"></span>
-          </div>
-        </div>
-
-        <div class="alts" id="r-alts" hidden>
-          <h3>Other candidates</h3>
-          <div id="r-alts-list"></div>
-        </div>
-
-        <div class="chips" id="r-chips"></div>
-
-        <div class="feedback" id="r-feedback" hidden>
-          <div class="q" id="fb-q">Was this right for your field?</div>
-          <div class="fb-row" id="fb-actions">
-            <button type="button" class="btn-ghost" data-verdict="correct">Yes, correct</button>
-            <button type="button" class="btn-ghost" data-verdict="incorrect">No, wrong</button>
-          </div>
-          <div class="fb-row" id="fb-followup" hidden style="margin-top:10px">
-            <input list="crop-options" id="fb-actual" class="fb-input" placeholder="Which crop was right?"
-              maxlength="64">
-            <datalist id="crop-options">
-              {% for c in crop_classes %}<option value="{{ c }}"></option>{% endfor %}
-            </datalist>
-            <button type="button" class="btn-ghost" id="fb-send">Send</button>
-          </div>
-          <div class="fb-thanks" id="fb-thanks" hidden>Thank you — recorded.</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ========================= 02 · CLIMATE PARAMETERS ========================= -->
-    <section>
-      <div class="sec-head">
-        <span class="idx">02</span>
-        <h2>Climate parameters</h2>
-      </div>
-      <p class="sec-note">
-        Calibrated bounds for Indian conditions — summer maxima reaching <b>50&nbsp;°C</b> and
-        annual rainfall spanning to <b>3,000&nbsp;mm</b> — shown against the narrower slice this
-        model was trained on. The gap between the two bars is the honest limit of what it can
-        answer for.
-      </p>
-      <div class="card-grid" id="params"></div>
-    </section>
-
-    <!-- ========================= 03 · LEADERBOARD ========================= -->
-    <section>
-      <div class="sec-head">
-        <span class="idx">03</span>
-        <h2>Model benchmark</h2>
-      </div>
-      <p class="sec-note">
-        Read live from <code>artifacts/metrics.json</code>, written by <code>train.py</code>.
-        Nothing on this page is typed in by hand. This is a 22-class problem, so the metrics are
-        accuracy, macro-F1 and log loss — RMSE and R² are undefined for it.
-      </p>
-      <div id="leaderboard">
-        <div class="state"><span class="spinner"></span>Loading benchmark results…</div>
-      </div>
-    </section>
-
-    <footer>
-      <span id="foot-status">—</span>
-      <span>Instrument Serif · Plus Jakarta Sans</span>
-    </footer>
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<header class="masthead">
+  <div class="rule-top"></div>
+  <p class="eyebrow">Crop Recommendation</p>
+  <h1>Seven readings,<br><em>one recommendation</em></h1>
+  <p class="dek">
+    Each field shows two ranges. <b style="color:var(--teal)">Trained</b> is what the model
+    learned from; <b style="color:var(--terracotta)">India</b> is the wider envelope real
+    conditions reach — summer maxima to 50&nbsp;°C, monsoonal rainfall to 3,000&nbsp;mm. Values
+    between the two are answered and then flagged.
+    <a href="{{ url_for('pages.climate') }}">See all parameter bounds →</a>
+  </p>
+</header>
+
+<!-- ===================== INPUTS ===================== -->
+<section>
+  <div class="sec-head"><span class="idx">01</span>
+    <h2>Soil &amp; climate readings</h2>
   </div>
 
-  <div class="toast" id="toast"><span id="toast-msg"></span></div>
+  <form id="predict-form" novalidate>
+    <div class="field-grid" id="fields"></div>
+    <div class="actions">
+      <button type="submit" class="btn-primary" id="submit-btn" disabled>Recommend a crop</button>
+      <button type="button" class="btn-ghost" id="reset-btn">Reset</button>
+      <button type="button" class="btn-ghost" id="sample-btn">Load a sample reading</button>
+      <span class="hint" id="hint">Fill all 7 fields</span>
+    </div>
+  </form>
 
-  <script>
-    'use strict';
+  <div id="result" aria-live="polite">
+    <div class="result-head">
+      <div class="result-emoji" id="r-emoji">🌾</div>
+      <div>
+        <div class="result-label">Recommended crop</div>
+        <div class="result-crop" id="r-crop">—</div>
+      </div>
+      <div class="conf-wrap">
+        <div class="result-label">Confidence</div>
+        <div class="conf-val num" id="r-conf">—</div>
+        <div class="conf-bar"><span id="r-conf-bar"></span></div>
+      </div>
+    </div>
 
-    /* ---------------- server-supplied context ---------------- */
-    const CSRF = document.querySelector('meta[name="csrf-token"]').content;
-    const METRICS_URL = {{ metrics_url | tojson }};
+    <div class="notice" id="r-notice" style="margin-top:22px" hidden>
+      <span id="r-notice-icon">⚠</span>
+      <div><b id="r-notice-title"></b><span id="r-notice-body"></span></div>
+    </div>
+
+    <div id="r-alts" style="margin-top:24px" hidden>
+      <h3>Other candidates</h3>
+      <div id="r-alts-list"></div>
+    </div>
+
+    <div class="chips" id="r-chips"></div>
+
+    <div class="feedback" id="r-feedback" hidden>
+      <div class="sec-note" id="fb-q" style="margin:0 0 11px">Was this right for your field?</div>
+      <div class="fb-row" id="fb-actions">
+        <button type="button" class="btn-ghost" data-verdict="correct">Yes, correct</button>
+        <button type="button" class="btn-ghost" data-verdict="incorrect">No, wrong</button>
+      </div>
+      <div class="fb-row" id="fb-followup" hidden style="margin-top:10px">
+        <input list="crop-options" id="fb-actual" class="fb-input" placeholder="Which crop was right?" maxlength="64">
+        <datalist id="crop-options">
+          {% for c in crop_classes %}<option value="{{ c }}"></option>{% endfor %}
+        </datalist>
+        <button type="button" class="btn-ghost" id="fb-send">Send</button>
+      </div>
+      <div class="fb-thanks" id="fb-thanks" hidden>Thank you — recorded.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== MODEL STRIP ===================== -->
+<section>
+  <div class="sec-head"><span class="idx">02</span>
+    <h2>The model behind this</h2>
+  </div>
+  <p class="sec-note">
+    Top three of nine benchmarked algorithms.
+    <a href="{{ url_for('pages.supervised') }}">Full leaderboard, calibration and dataset →</a>
+  </p>
+  <div id="top-models">
+    <div class="state"><span class="spinner"></span>Loading benchmark…</div>
+  </div>
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const cfg = window.GI_CONFIG;
     const FEEDBACK_URL = {{ feedback_url | tojson }};
-    const PREDICT_URL = {{ url_for('api.predict') | tojson }};
-    const SUPPORT = {{ support | tojson }};            // what the model was trained on
-    const ENVELOPE = {{ climate_envelope | tojson }};  // what India actually spans
-    const HARD = {{ hard_limits | tojson }};           // what is physically possible
+    const SUPPORT = {{ support | tojson }};
+    const ENVELOPE = {{ climate_envelope | tojson }};
+    const HARD = {{ hard_limits | tojson }};
 
-    /* Field definitions. `min`/`max` come from HARD limits (rejected beyond),
-       the trained/envelope spans drive the warnings and the scale bars. */
-    const FIELD_META = [
-      { id: 'N', label: 'Nitrogen', unit: 'kg/ha', icon: '🧪', dec: 0, sample: 90 },
-      { id: 'P', label: 'Phosphorus', unit: 'kg/ha', icon: '🧫', dec: 0, sample: 42 },
-      { id: 'K', label: 'Potassium', unit: 'kg/ha', icon: '⚗️', dec: 0, sample: 43 },
-      { id: 'temperature', label: 'Temperature', unit: '°C', icon: '🌡️', dec: 1, sample: 20.9 },
-      { id: 'humidity', label: 'Humidity', unit: '%', icon: '💧', dec: 0, sample: 82 },
-      { id: 'ph', label: 'Soil pH', unit: '', icon: '🧮', dec: 1, sample: 6.5 },
-      { id: 'rainfall', label: 'Rainfall', unit: 'mm', icon: '🌧️', dec: 0, sample: 202.9 },
-    ];
+  const FALLBACK_HARD = {
+    N: [0, 400], P: [0, 400], K: [0, 600], temperature: [-10, 60],
+    humidity: [0, 100], ph: [0, 14], rainfall: [0, 5000]
+  };
+  const FALLBACK_SUPPORT = {
+    N: [0, 140], P: [5, 145], K: [5, 205], temperature: [8.8, 43.7],
+    humidity: [14.3, 100], ph: [3.5, 9.9], rainfall: [20.2, 298.6]
+  };
+  const FALLBACK_ENVELOPE = {
+    N: [0, 200], P: [0, 200], K: [0, 250], temperature: [-5, 50],
+    humidity: [5, 100], ph: [3.5, 10], rainfall: [100, 3000]
+  };
 
-    const FALLBACK_HARD = {
-      N: [0, 400], P: [0, 400], K: [0, 600], temperature: [-10, 60],
-      humidity: [0, 100], ph: [0, 14], rainfall: [0, 5000]
-    };
-    const FALLBACK_SUPPORT = {
-      N: [0, 140], P: [5, 145], K: [5, 205], temperature: [8.8, 43.7],
-      humidity: [14.3, 100], ph: [3.5, 9.9], rainfall: [20.2, 298.6]
-    };
-    const FALLBACK_ENVELOPE = {
-      N: [0, 200], P: [0, 200], K: [0, 250], temperature: [-5, 50],
-      humidity: [5, 100], ph: [3.5, 10], rainfall: [100, 3000]
-    };
+  const TOLERANCE = 0.10;   // mirrors contract.SUPPORT_TOLERANCE
 
-    const TOLERANCE = 0.10;   // mirrors contract.SUPPORT_TOLERANCE
-
-    const FIELDS = FIELD_META.map(f => {
-      const [sLo, sHi] = SUPPORT[f.id] || FALLBACK_SUPPORT[f.id];
-      const [eLo, eHi] = ENVELOPE[f.id] || FALLBACK_ENVELOPE[f.id];
-      const [hLo, hHi] = HARD[f.id] || FALLBACK_HARD[f.id];
-      const margin = (sHi - sLo) * TOLERANCE;
-      return Object.assign({}, f, {
-        sLo, sHi, eLo, eHi, hLo, hHi,
-        warnLo: sLo - margin, warnHi: sHi + margin
-      });
+  const FIELDS = [
+    { id: 'N', label: 'Nitrogen', unit: 'kg/ha', icon: '🧪', dec: 0, sample: 90 },
+    { id: 'P', label: 'Phosphorus', unit: 'kg/ha', icon: '🧫', dec: 0, sample: 42 },
+    { id: 'K', label: 'Potassium', unit: 'kg/ha', icon: '⚗️', dec: 0, sample: 43 },
+    { id: 'temperature', label: 'Temperature', unit: '°C', icon: '🌡️', dec: 1, sample: 20.9 },
+    { id: 'humidity', label: 'Humidity', unit: '%', icon: '💧', dec: 0, sample: 82 },
+    { id: 'ph', label: 'Soil pH', unit: '', icon: '🧮', dec: 1, sample: 6.5 },
+    { id: 'rainfall', label: 'Rainfall', unit: 'mm', icon: '🌧️', dec: 0, sample: 202.9 }
+  ].map(f => {
+    const [sLo, sHi] = SUPPORT[f.id] || FALLBACK_SUPPORT[f.id];
+    const [eLo, eHi] = ENVELOPE[f.id] || FALLBACK_ENVELOPE[f.id];
+    const [hLo, hHi] = HARD[f.id] || FALLBACK_HARD[f.id];
+    const margin = (sHi - sLo) * TOLERANCE;
+    return Object.assign({}, f, {
+      sLo, sHi, eLo, eHi, hLo, hHi, warnLo: sLo - margin, warnHi: sHi + margin
     });
+  });
 
-    const CROP_EMOJI = {
-      rice: '🌾', maize: '🌽', chickpea: '🫛', kidneybeans: '🫘', pigeonpeas: '🫛',
-      mothbeans: '🫘', mungbean: '🫛', blackgram: '🫘', lentil: '🫘', pomegranate: '🍎',
-      banana: '🍌', mango: '🥭', grapes: '🍇', watermelon: '🍉', muskmelon: '🍈',
-      apple: '🍏', orange: '🍊', papaya: '🍐', coconut: '🥥', cotton: '🧵',
-      jute: '🪢', coffee: '☕'
-    };
+  const CROP_EMOJI = {
+    rice: '🌾', maize: '🌽', chickpea: '🫛', kidneybeans: '🫘', pigeonpeas: '🫛',
+    mothbeans: '🫘', mungbean: '🫛', blackgram: '🫘', lentil: '🫘', pomegranate: '🍎',
+    banana: '🍌', mango: '🥭', grapes: '🍇', watermelon: '🍉', muskmelon: '🍈',
+    apple: '🍏', orange: '🍊', papaya: '🍐', coconut: '🥥', cotton: '🧵',
+    jute: '🪢', coffee: '☕'
+  };
 
-    /* ---------------- helpers ---------------- */
-    const $ = id => document.getElementById(id);
-    const esc = s => String(s).replace(/[&<>"']/g, c =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const fmt = (n, d = 2) => Number(n).toFixed(d);
+  /* ---------------- build the form ---------------- */
+  GI.$('fields').innerHTML = FIELDS.map(f => `
+    <div class="field">
+      <label class="field-label" for="${f.id}">
+        <span>${f.icon} ${GI.esc(f.label)}</span>
+        <span class="field-unit">${GI.esc(f.unit)}</span>
+      </label>
+      <div class="field-wrap">
+        <input type="number" id="${f.id}" name="${f.id}" step="${f.dec ? 0.1 : 1}"
+               min="${f.hLo}" max="${f.hHi}" autocomplete="off"
+               aria-label="${GI.esc(f.label)} in ${GI.esc(f.unit || 'units')}">
+        <span class="pip" id="pip-${f.id}"></span>
+      </div>
+      <div class="field-ranges">
+        <b style="color:var(--teal)">Trained</b> ${GI.fmt(f.sLo, f.dec)}–${GI.fmt(f.sHi, f.dec)}
+        &nbsp;·&nbsp;
+        <b style="color:var(--terracotta)">India</b> ${GI.fmt(f.eLo, f.dec)}–${GI.fmt(f.eHi, f.dec)}
+      </div>
+    </div>`).join('');
 
-    /* Isotonic calibration makes 1.0 statistically honest, but printing a
-       literal "100%" promises a certainty no soil model can offer. */
-    function fmtConf(pct) {
-      if (pct == null || isNaN(pct)) return 'N/A';
-      if (pct >= 99.5) return '>99%';
-      if (pct < 1) return '<1%';
-      return fmt(pct, 1) + '%';
+  /* ---------------- validation (two tiers) ---------------- */
+  function validate(f) {
+    const input = GI.$(f.id), pip = GI.$('pip-' + f.id);
+    const raw = input.value.trim();
+    input.classList.remove('invalid', 'warn');
+    pip.className = 'pip';
+
+    if (raw === '') return { ok: false, filled: false };
+    const v = parseFloat(raw);
+    if (isNaN(v)) {
+      input.classList.add('invalid');
+      pip.className = 'pip err show'; pip.textContent = '!';
+      return { ok: false, filled: true };
     }
-
-    function toast(msg) {
-      $('toast-msg').textContent = msg;
-      $('toast').classList.add('show');
-      clearTimeout(toast._t);
-      toast._t = setTimeout(() => $('toast').classList.remove('show'), 6000);
+    // Tier 1 — physically impossible. Blocked; the server would 400 it anyway.
+    if (v < f.hLo || v > f.hHi) {
+      input.classList.add('invalid');
+      pip.className = 'pip err show'; pip.textContent = '!';
+      pip.title = `Must be between ${f.hLo} and ${f.hHi}`;
+      return { ok: false, filled: true };
     }
+    // Tier 2 — possible, but never seen in training. Allowed, flagged.
+    if (v < f.warnLo || v > f.warnHi) {
+      input.classList.add('warn');
+      pip.className = 'pip warn show'; pip.textContent = '△';
+      pip.title = `Outside the trained range (${GI.fmt(f.sLo, f.dec)}–${GI.fmt(f.sHi, f.dec)}). `
+        + 'The recommendation will be flagged unreliable.';
+      return { ok: true, filled: true, warn: true };
+    }
+    pip.className = 'pip ok show'; pip.textContent = '✓'; pip.title = '';
+    return { ok: true, filled: true };
+  }
 
-    /* ---------------- build the form ---------------- */
-    $('fields').innerHTML = FIELDS.map(f => `
-      <div class="field">
-        <label class="field-label" for="${f.id}">
-          <span>${f.icon} ${esc(f.label)}</span>
-          <span class="field-unit">${esc(f.unit)}</span>
-        </label>
-        <div class="field-wrap">
-          <input type="number" id="${f.id}" name="${f.id}" step="${f.dec ? 0.1 : 1}"
-                 min="${f.hLo}" max="${f.hHi}" autocomplete="off"
-                 aria-label="${esc(f.label)} in ${esc(f.unit || 'units')}">
-          <span class="pip" id="pip-${f.id}"></span>
-        </div>
-        <div class="field-ranges">
-          <b style="color:var(--teal)">Trained</b> ${fmt(f.sLo, f.dec)}–${fmt(f.sHi, f.dec)}
-          &nbsp;·&nbsp;
-          <b style="color:var(--terracotta)">India</b> ${fmt(f.eLo, f.dec)}–${fmt(f.eHi, f.dec)}
-        </div>
+  function refresh() {
+    let filled = 0, allOk = true, warns = 0;
+    FIELDS.forEach(f => {
+      const r = validate(f);
+      if (r.filled) filled++;
+      if (r.filled && !r.ok) allOk = false;
+      if (r.warn) warns++;
+    });
+    const ready = filled === FIELDS.length && allOk;
+    GI.$('submit-btn').disabled = !ready;
+    GI.$('hint').textContent = !ready
+      ? `Fill all 7 fields (${FIELDS.length - filled} left)`
+      : warns ? `${warns} reading${warns > 1 ? 's' : ''} outside the trained range` : 'Ready';
+    GI.$('hint').style.color = (warns && ready) ? 'var(--amber)' : 'var(--text-faint)';
+  }
+
+  FIELDS.forEach(f => GI.$(f.id).addEventListener('input', refresh));
+  GI.$('reset-btn').addEventListener('click', () => {
+    FIELDS.forEach(f => { GI.$(f.id).value = ''; });
+    GI.$('result').classList.remove('show');
+    refresh();
+  });
+  GI.$('sample-btn').addEventListener('click', () => {
+    FIELDS.forEach(f => { GI.$(f.id).value = f.sample; });
+    refresh();
+  });
+
+  /* ---------------- predict ---------------- */
+  let predictionId = null;
+
+  GI.$('predict-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = GI.$('submit-btn');
+    btn.disabled = true; btn.textContent = 'Working…';
+    const payload = {};
+    FIELDS.forEach(f => { payload[f.id] = parseFloat(GI.$(f.id).value); });
+
+    try {
+      const res = await fetch(cfg.predictUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-CSRFToken': cfg.csrf
+        },
+        body: JSON.stringify(payload)
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) { GI.toast(body.error || `Server returned ${res.status}`); return; }
+      showResult(body, payload);
+    } catch (_) {
+      GI.toast('Could not reach the prediction server. Check that the app is running.');
+    } finally {
+      btn.textContent = 'Recommend a crop';
+      refresh();
+    }
+  });
+
+  function showResult(r, inputs) {
+    const crop = r.prediction || 'Unknown';
+    GI.$('r-emoji').textContent = CROP_EMOJI[String(crop).toLowerCase()] || '🌱';
+    GI.$('r-crop').textContent = crop;
+    GI.$('r-conf').textContent = GI.fmtConf(r.confidence);
+    setTimeout(() => { GI.$('r-conf-bar').style.width = (r.confidence || 0) + '%'; }, 40);
+
+    const n = GI.$('r-notice');
+    if (r.reliability === 'out_of_distribution') {
+      n.hidden = false; n.classList.add('severe');
+      GI.$('r-notice-icon').textContent = '⚠';
+      GI.$('r-notice-title').textContent = 'Outside the model’s trained range';
+      GI.$('r-notice-body').textContent =
+        'Your reading for ' + ((r.out_of_support_features || []).join(', ') || 'one or more fields')
+        + ' is beyond anything in the training data, so the model is extrapolating. Treat this as '
+        + 'unreliable and confirm it against local agronomic advice.';
+    } else if (r.reliability === 'low_confidence') {
+      n.hidden = false; n.classList.remove('severe');
+      GI.$('r-notice-icon').textContent = '△';
+      GI.$('r-notice-title').textContent = 'Low confidence';
+      GI.$('r-notice-body').textContent =
+        'No crop scored clearly above the others. Read the alternatives below rather than the '
+        + 'single top answer.';
+    } else { n.hidden = true; }
+
+    const rest = (r.top_k || []).slice(1).filter(c => c.probability >= 0.1);
+    GI.$('r-alts').hidden = rest.length === 0;
+    GI.$('r-alts-list').innerHTML = rest.map(c => `
+      <div class="alt">
+        <span>${CROP_EMOJI[String(c.crop).toLowerCase()] || '🌱'} ${GI.esc(c.crop)}</span>
+        <span class="alt-track"><span style="width:${Math.max(c.probability, 1)}%"></span></span>
+        <span class="alt-pct num">${GI.fmtConf(c.probability)}</span>
       </div>`).join('');
 
-    /* ---------------- validation ---------------- */
-    function validate(f) {
-      const input = $(f.id);
-      const pip = $('pip-' + f.id);
-      const raw = input.value.trim();
-      input.classList.remove('invalid', 'warn');
-      pip.className = 'pip';
+    GI.$('r-chips').innerHTML = FIELDS.map(f => `
+      <div class="chip"><div class="k">${GI.esc(f.label)}</div>
+      <div class="v num">${inputs[f.id]}${f.unit ? ' ' + f.unit : ''}</div></div>`).join('');
 
-      if (raw === '') return { ok: false, filled: false };
-      const v = parseFloat(raw);
-      if (isNaN(v)) {
-        input.classList.add('invalid');
-        pip.className = 'pip err show'; pip.textContent = '!';
-        return { ok: false, filled: true };
-      }
-      // Tier 1 — physically impossible. Blocked; the server would 400 anyway.
-      if (v < f.hLo || v > f.hHi) {
-        input.classList.add('invalid');
-        pip.className = 'pip err show';
-        pip.textContent = '!';
-        pip.title = `Must be between ${f.hLo} and ${f.hHi}`;
-        return { ok: false, filled: true };
-      }
-      // Tier 2 — possible, but never seen in training. Allowed, flagged.
-      if (v < f.warnLo || v > f.warnHi) {
-        input.classList.add('warn');
-        pip.className = 'pip warn show';
-        pip.textContent = '△';
-        pip.title = `Outside the trained range (${fmt(f.sLo, f.dec)}–${fmt(f.sHi, f.dec)}). `
-          + `The recommendation will be flagged unreliable.`;
-        return { ok: true, filled: true, warn: true };
-      }
-      pip.className = 'pip ok show';
-      pip.textContent = '✓';
-      pip.title = '';
-      return { ok: true, filled: true };
-    }
+    predictionId = r.prediction_id || null;
+    const fb = GI.$('r-feedback');
+    fb.hidden = !(predictionId && FEEDBACK_URL);
+    GI.$('fb-q').hidden = false;
+    GI.$('fb-actions').hidden = false;
+    GI.$('fb-followup').hidden = true;
+    GI.$('fb-thanks').hidden = true;
+    GI.$('fb-actual').value = '';
+    fb.querySelectorAll('button').forEach(b => { b.disabled = false; });
 
-    function refresh() {
-      let filled = 0, allOk = true, warns = 0;
-      FIELDS.forEach(f => {
-        const r = validate(f);
-        if (r.filled) filled++;
-        if (r.filled && !r.ok) allOk = false;
-        if (r.warn) warns++;
+    GI.$('result').classList.add('show');
+    GI.$('result').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  /* ---------------- feedback ---------------- */
+  async function sendFeedback(verdict, actual) {
+    if (!predictionId || !FEEDBACK_URL) return false;
+    try {
+      const res = await fetch(FEEDBACK_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-CSRFToken': cfg.csrf
+        },
+        body: JSON.stringify({ prediction_id: predictionId, verdict, actual_crop: actual || null })
       });
-      const ready = filled === FIELDS.length && allOk;
-      $('submit-btn').disabled = !ready;
-      $('hint').textContent = !ready
-        ? `Fill all 7 fields (${FIELDS.length - filled} left)`
-        : warns ? `${warns} reading${warns > 1 ? 's' : ''} outside the trained range`
-          : 'Ready';
-      $('hint').style.color = warns && ready ? 'var(--amber)' : 'var(--text-faint)';
-    }
-
-    FIELDS.forEach(f => $(f.id).addEventListener('input', refresh));
-
-    $('reset-btn').addEventListener('click', () => {
-      FIELDS.forEach(f => { $(f.id).value = ''; });
-      $('result').classList.remove('show');
-      refresh();
-    });
-
-    $('sample-btn').addEventListener('click', () => {
-      FIELDS.forEach(f => { $(f.id).value = f.sample; });
-      refresh();
-    });
-
-    /* ---------------- predict ---------------- */
-    let predictionId = null;
-
-    $('predict-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const btn = $('submit-btn');
-      btn.disabled = true;
-      btn.textContent = 'Working…';
-
-      const payload = {};
-      FIELDS.forEach(f => { payload[f.id] = parseFloat($(f.id).value); });
-
-      try {
-        const res = await fetch(PREDICT_URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-            'X-CSRFToken': CSRF
-          },
-          body: JSON.stringify(payload)
-        });
-        const body = await res.json().catch(() => ({}));
-        if (!res.ok) { toast(body.error || `Server returned ${res.status}`); return; }
-        showResult(body, payload);
-      } catch (err) {
-        toast('Could not reach the prediction server. Check that the app is running.');
-      } finally {
-        btn.textContent = 'Recommend a crop';
-        refresh();
-      }
-    });
-
-    function showResult(r, inputs) {
-      const crop = r.prediction || 'Unknown';
-      $('r-emoji').textContent = CROP_EMOJI[String(crop).toLowerCase()] || '🌱';
-      $('r-crop').textContent = crop;
-      $('r-conf').textContent = fmtConf(r.confidence);
-      setTimeout(() => { $('r-conf-bar').style.width = (r.confidence || 0) + '%'; }, 40);
-
-      // reliability
-      const n = $('r-notice');
-      if (r.reliability === 'out_of_distribution') {
-        n.hidden = false; n.classList.add('severe');
-        $('r-notice-icon').textContent = '⚠';
-        $('r-notice-title').textContent = 'Outside the model’s trained range';
-        $('r-notice-body').textContent =
-          'Your reading for ' + ((r.out_of_support_features || []).join(', ') || 'one or more fields')
-          + ' is beyond anything in the training data, so the model is extrapolating. '
-          + 'Treat this as unreliable and confirm it against local agronomic advice.';
-      } else if (r.reliability === 'low_confidence') {
-        n.hidden = false; n.classList.remove('severe');
-        $('r-notice-icon').textContent = '△';
-        $('r-notice-title').textContent = 'Low confidence';
-        $('r-notice-body').textContent =
-          'No crop scored clearly above the others. Read the alternatives below rather '
-          + 'than the single top answer.';
-      } else {
-        n.hidden = true;
-      }
-
-      // alternatives
-      const rest = (r.top_k || []).slice(1).filter(c => c.probability >= 0.1);
-      $('r-alts').hidden = rest.length === 0;
-      $('r-alts-list').innerHTML = rest.map(c => `
-        <div class="alt">
-          <span>${CROP_EMOJI[String(c.crop).toLowerCase()] || '🌱'} ${esc(c.crop)}</span>
-          <span class="alt-track"><span style="width:${Math.max(c.probability, 1)}%"></span></span>
-          <span class="alt-pct num">${fmtConf(c.probability)}</span>
-        </div>`).join('');
-
-      // input echo
-      $('r-chips').innerHTML = FIELDS.map(f => `
-        <div class="chip">
-          <div class="k">${esc(f.label)}</div>
-          <div class="v num">${inputs[f.id]}${f.unit ? ' ' + f.unit : ''}</div>
-        </div>`).join('');
-
-      // feedback
-      predictionId = r.prediction_id || null;
-      const fb = $('r-feedback');
-      fb.hidden = !(predictionId && FEEDBACK_URL);
-      $('fb-q').hidden = false;
-      $('fb-actions').hidden = false;
-      $('fb-followup').hidden = true;
-      $('fb-thanks').hidden = true;
-      $('fb-actual').value = '';
-      fb.querySelectorAll('button').forEach(b => { b.disabled = false; });
-
-      $('result').classList.add('show');
-      $('result').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-
-    /* ---------------- feedback ---------------- */
-    async function sendFeedback(verdict, actual) {
-      if (!predictionId || !FEEDBACK_URL) return false;
-      try {
-        const res = await fetch(FEEDBACK_URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-            'X-CSRFToken': CSRF
-          },
-          body: JSON.stringify({ prediction_id: predictionId, verdict, actual_crop: actual || null })
-        });
-        if (!res.ok) {
-          const b = await res.json().catch(() => ({}));
-          toast(b.error || 'Could not record feedback.');
-          return false;
-        }
-        return true;
-      } catch (_) {
-        toast('Could not reach the server to record feedback.');
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        GI.toast(b.error || 'Could not record feedback.');
         return false;
       }
+      return true;
+    } catch (_) {
+      GI.toast('Could not reach the server to record feedback.');
+      return false;
     }
+  }
 
-    function thank() {
-      $('fb-q').hidden = true;
-      $('fb-actions').hidden = true;
-      $('fb-followup').hidden = true;
-      $('fb-thanks').hidden = false;
-    }
+  function thank() {
+    GI.$('fb-q').hidden = true;
+    GI.$('fb-actions').hidden = true;
+    GI.$('fb-followup').hidden = true;
+    GI.$('fb-thanks').hidden = false;
+  }
 
-    $('fb-actions').addEventListener('click', async (e) => {
-      const btn = e.target.closest('button[data-verdict]');
-      if (!btn) return;
-      btn.disabled = true;
-      const verdict = btn.dataset.verdict;
-      // Record "No" immediately, then ask the optional follow-up: a user who
-      // abandons step two still contributes the fact that it was wrong.
-      const ok = await sendFeedback(verdict, null);
-      if (!ok) { btn.disabled = false; return; }
-      if (verdict === 'correct') { thank(); return; }
-      $('fb-q').hidden = true;
-      $('fb-actions').hidden = true;
-      $('fb-followup').hidden = false;
-    });
+  GI.$('fb-actions').addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-verdict]');
+    if (!btn) return;
+    btn.disabled = true;
+    const verdict = btn.dataset.verdict;
+    // Record "No" immediately, then ask the optional follow-up: a user who
+    // abandons step two still contributes the fact that it was wrong.
+    if (!(await sendFeedback(verdict, null))) { btn.disabled = false; return; }
+    if (verdict === 'correct') { thank(); return; }
+    GI.$('fb-q').hidden = true;
+    GI.$('fb-actions').hidden = true;
+    GI.$('fb-followup').hidden = false;
+  });
 
-    $('fb-send').addEventListener('click', async () => {
-      const actual = $('fb-actual').value.trim();
-      if (actual && !(await sendFeedback('incorrect', actual))) return;
-      thank();
-    });
+  GI.$('fb-send').addEventListener('click', async () => {
+    const actual = GI.$('fb-actual').value.trim();
+    if (actual && !(await sendFeedback('incorrect', actual))) return;
+    thank();
+  });
 
-    /* ---------------- climate parameter cards ---------------- */
-    function renderParams() {
-      $('params').innerHTML = FIELDS.map(f => {
-        const span = (f.eHi - f.eLo) || 1;
-        // Clamp the trained band into the envelope so the bar never overflows
-        // when the model's support reaches past the presentation envelope.
-        const lo = Math.max(0, Math.min(100, ((f.sLo - f.eLo) / span) * 100));
-        const hi = Math.max(0, Math.min(100, ((f.sHi - f.eLo) / span) * 100));
-        const coverage = Math.max(0, hi - lo);
-        return `
-        <article class="tilt">
-          <div class="layer">
-            <div class="param-icon">${f.icon}</div>
-            <div class="param-name">${esc(f.label)}</div>
-            <div class="param-sub">${esc(f.unit || 'dimensionless')}</div>
-            <div class="range-block">
-              <div class="range-row india"><span class="k">India spans</span>
-                <span class="v num">${fmt(f.eLo, f.dec)} – ${fmt(f.eHi, f.dec)}</span></div>
-              <div class="range-row model"><span class="k">Model trained on</span>
-                <span class="v num">${fmt(f.sLo, f.dec)} – ${fmt(f.sHi, f.dec)}</span></div>
-              <div class="scale">
-                <div class="envelope"></div>
-                <div class="trained" style="left:${lo}%;width:${coverage}%"></div>
-              </div>
-              <div class="scale-caption">
-                <span>${fmt(f.eLo, f.dec)}</span>
-                <span>${coverage.toFixed(0)}% of the envelope covered</span>
-                <span>${fmt(f.eHi, f.dec)}</span>
-              </div>
-            </div>
-          </div>
-        </article>`;
-      }).join('');
-      attachTilt();
-    }
+  /* ---------------- top models strip ---------------- */
+  function loadTop() {
+    const box = GI.$('top-models');
+    box.innerHTML = '<div class="state"><span class="spinner"></span>Loading benchmark…</div>';
+    GI.loadMetrics(cfg.metricsUrl).then(d => {
+      const served = (d.served_model || '').replace(/\s*\(calibrated\)\s*/i, '').trim();
+      box.innerHTML =
+        '<div class="table-wrap"><table><thead><tr>' +
+        '<th>Model</th><th>Accuracy</th><th>Macro-F1</th><th>Log loss</th>' +
+        '</tr></thead><tbody>' +
+        d.models.slice(0, 3).map((m, i) =>
+          '<tr><td><span class="model-cell"><span class="swatch"></span>' + GI.esc(m.name) +
+          (i === 0 ? '<span class="tag best">best</span>' : '') +
+          (served && m.name === served ? '<span class="tag served">served</span>' : '') +
+          '</span></td>' +
+          '<td><span class="num">' + GI.fmt(m.accuracy_mean, 2) + '%</span>' +
+          '<span class="sd num"> ±' + GI.fmt(m.accuracy_std, 2) + '</span></td>' +
+          '<td class="num">' + GI.fmt(m.f1_macro_mean, 2) + '%</td>' +
+          '<td class="num">' + GI.fmt(m.log_loss, 4) + '</td></tr>').join('') +
+        '</tbody></table></div>';
+    }).catch(err => GI.renderMetricsError(box, err, loadTop));
+  }
 
-    /* ===================================================================
-       Pointer-driven 3D tilt. Deliberately shallow — 5 degrees, not 20. The
-       effect should register as the card having thickness, not as the page
-       moving. Skipped on coarse pointers and under prefers-reduced-motion.
-       =================================================================== */
-    const MAX_TILT = 5;
-
-    function attachTilt() {
-      if (!window.matchMedia('(pointer: fine)').matches) return;
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-      document.querySelectorAll('.tilt').forEach(card => {
-        if (card.dataset.tilt === 'on') return;
-        card.dataset.tilt = 'on';
-        let frame = null;
-
-        card.addEventListener('mousemove', (e) => {
-          if (frame) return;                    // one update per frame, no more
-          frame = requestAnimationFrame(() => {
-            frame = null;
-            const b = card.getBoundingClientRect();
-            const px = (e.clientX - b.left) / b.width;
-            const py = (e.clientY - b.top) / b.height;
-            const rx = (0.5 - py) * 2 * MAX_TILT;   // pointer up  -> top tips back
-            const ry = (px - 0.5) * 2 * MAX_TILT;   // pointer right-> right edge back
-            card.style.transform =
-              `perspective(1000px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateZ(6px)`;
-            card.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
-            card.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
-          });
-        });
-
-        card.addEventListener('mouseleave', () => {
-          if (frame) { cancelAnimationFrame(frame); frame = null; }
-          card.style.transform = 'perspective(1000px) rotateX(0deg) rotateY(0deg) translateZ(0)';
-        });
-      });
-    }
-
-    /* ===================================================================
-       Leaderboard — fetched from artifacts/metrics.json.
-
-       Three states, all reachable in practice: loading, "not generated yet"
-       (a fresh clone before train.py has run), and network failure. The last
-       two offer a retry rather than leaving a dead panel on the page.
-       =================================================================== */
-    let retries = 0;
-
-    async function loadLeaderboard() {
-      const box = $('leaderboard');
-      box.innerHTML = '<div class="state"><span class="spinner"></span>Loading benchmark results…</div>';
-
-      try {
-        const res = await fetch(METRICS_URL + '?t=' + Date.now(), { cache: 'no-store' });
-
-        if (res.status === 404) {
-          box.innerHTML = `
-            <div class="state">
-              <b>No benchmark results yet</b>
-              <code>artifacts/metrics.json</code> has not been generated.
-              Run <code>python train.py</code>, then retry.
-              <div style="margin-top:16px">
-                <button type="button" class="btn-ghost" id="retry-btn">Retry</button>
-              </div>
-            </div>`;
-          $('retry-btn').addEventListener('click', loadLeaderboard);
-          $('foot-status').textContent = 'benchmark not generated — run python train.py';
-          return;
-        }
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-
-        const data = await res.json();
-        if (!data.models || !data.models.length) throw new Error('metrics.json has no models');
-
-        renderLeaderboard(data);
-        retries = 0;
-      } catch (err) {
-        retries++;
-        box.innerHTML = `
-          <div class="state">
-            <b>Could not load the benchmark</b>
-            ${esc(err.message)}. The app may still be starting up.
-            <div style="margin-top:16px">
-              <button type="button" class="btn-ghost" id="retry-btn">Retry</button>
-            </div>
-          </div>`;
-        $('retry-btn').addEventListener('click', loadLeaderboard);
-        $('foot-status').textContent = 'benchmark unavailable';
-        // Back off automatically for the first few attempts, then stop and
-        // leave the manual retry — an endless poll helps nobody.
-        if (retries <= 3) setTimeout(loadLeaderboard, retries * 2500);
-      }
-    }
-
-    function renderLeaderboard(data) {
-      const models = data.models;
-      const best = models[0];
-      const band = best.accuracy_mean - best.accuracy_std;
-      const served = (data.served_model || '').replace(/\s*\(calibrated\)\s*/i, '').trim();
-
-      const rows = models.map((m, i) => {
-        const tied = i > 0 && m.accuracy_mean >= band;
-        const isServed = served && m.name === served;
-        return `<tr>
-          <td><span class="model-cell"><span class="swatch"></span>${esc(m.name)}
-            ${i === 0 ? '<span class="tag best">best</span>' : ''}
-            ${isServed ? '<span class="tag served">served</span>' : ''}
-            ${tied ? '<span class="tag tied">tied</span>' : ''}
-          </span></td>
-          <td><span class="num">${fmt(m.accuracy_mean, 2)}%</span>
-              <span class="sd num"> ±${fmt(m.accuracy_std, 2)}</span>
-              <div class="meter"><span style="width:${m.accuracy_mean}%"></span></div></td>
-          <td class="num">${fmt(m.f1_macro_mean, 2)}%</td>
-          <td class="num">${fmt(m.log_loss, 4)}</td>
-          <td class="num">${fmt(m.fit_seconds, 2)} s</td>
-        </tr>`;
-      }).join('');
-
-      const ev = data.evaluation || {};
-      const dq = data.data_quality || {};
-
-      $('leaderboard').innerHTML = `
-        <div class="table-wrap">
-          <table>
-            <thead><tr>
-              <th>Model</th><th>Accuracy</th><th>Macro-F1</th><th>Log loss</th><th>Fit time</th>
-            </tr></thead>
-            <tbody>${rows}</tbody>
-          </table>
-        </div>
-        <p class="sec-note" style="margin:20px 0 0">
-          ${esc(ev.protocol || 'cross-validated')} · ${dq.rows_after_dedupe || '—'} rows ·
-          ${dq.n_classes || '—'} classes · ${dq.exact_duplicate_rows ?? '—'} duplicates ·
-          scikit-learn ${esc(data.sklearn_version || '—')} ·
-          generated ${esc((data.generated_at || '').replace('T', ' ').replace('+00:00', ' UTC'))}.
-          Figures are mean ± SD across folds: a gap smaller than the SD is noise, not a ranking.
-        </p>`;
-
-      $('m-protocol').textContent = (ev.protocol || '—').replace(' cross-validation', ' CV');
-      $('m-nmodels').textContent = models.length + ' models';
-      if (data.served_model) $('m-model').textContent = data.served_model;
-      $('foot-status').textContent =
-        `benchmark loaded — ${models.length} models, best ${fmt(best.accuracy_mean, 2)}% (${best.name})`;
-
-      // Weakest classes are worth surfacing: a 99% average hides them.
-      if (data.weakest_classes && data.weakest_classes.length) {
-        const weak = data.weakest_classes.filter(c => c.f1 < 99).slice(0, 4);
-        if (weak.length) {
-          $('leaderboard').insertAdjacentHTML('beforeend', `
-            <div class="notice" style="margin-top:22px">
-              <span>△</span>
-              <div>
-                <b>Where the model is weakest</b>
-                The headline average hides the error budget —
-                ${weak.map(c => `<span style="text-transform:capitalize">${esc(c.crop)}</span>
-                  (F1 ${fmt(c.f1, 1)}, recall ${fmt(c.recall, 0)}%)`).join(', ')}.
-                These crops are mutually confusable on these seven readings.
-              </div>
-            </div>`);
-        }
-      }
-    }
-
-    /* ---------------- boot ---------------- */
-    renderParams();
-    refresh();
-    loadLeaderboard();
-  </script>
-</body>
-
-</html>
+  refresh();
+  loadTop();
+  })();
+</script>
+{% endblock %}
