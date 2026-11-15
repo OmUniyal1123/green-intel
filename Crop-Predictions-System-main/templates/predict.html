@@ -655,6 +655,63 @@
       margin-top: 1rem;
     }
 
+    .feedback-box {
+      margin-top: 1.1rem;
+      padding-top: 0.9rem;
+      border-top: 1px solid var(--mist);
+    }
+
+    .feedback-q,
+    .fb-label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 0.5rem;
+      display: block;
+    }
+
+    .feedback-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .fb-btn {
+      border: 1px solid var(--mist);
+      background: transparent;
+      color: inherit;
+      border-radius: 8px;
+      padding: 6px 14px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .fb-btn:hover { border-color: var(--leaf); }
+    .fb-btn:disabled { opacity: 0.45; cursor: default; }
+
+    .fb-btn.primary {
+      background: var(--leaf);
+      border-color: var(--leaf);
+      color: #fff;
+    }
+
+    .fb-input {
+      border: 1px solid var(--mist);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.82rem;
+      min-width: 160px;
+      background: transparent;
+      color: inherit;
+    }
+
+    .fb-thanks {
+      font-size: 0.82rem;
+      color: var(--leaf);
+      font-weight: 600;
+    }
+
     .summary-chip {
       background: var(--mist);
       border-radius: 10px;
@@ -962,6 +1019,27 @@
           <div style="font-size:0.78rem;color:var(--muted);margin:0.9rem 0 0.75rem">Input parameters used for this
             prediction:</div>
           <div class="input-summary" id="inputSummary"></div>
+
+          <!-- Feedback. The only ground truth this project can collect that is
+               not the benchmark the model was trained on. -->
+          <div class="feedback-box" id="feedbackBox" hidden>
+            <div class="feedback-q" id="feedbackQuestion">Was this recommendation right for your field?</div>
+            <div class="feedback-actions" id="feedbackActions">
+              <button type="button" class="fb-btn" data-verdict="correct">👍 Yes</button>
+              <button type="button" class="fb-btn" data-verdict="incorrect">👎 No</button>
+            </div>
+            <div id="feedbackFollowup" hidden>
+              <label for="actualCrop" class="fb-label">Which crop would have been right?</label>
+              <div class="feedback-actions">
+                <input list="cropOptions" id="actualCrop" class="fb-input" placeholder="e.g. rice" maxlength="64">
+                <datalist id="cropOptions">
+                  {% for c in crop_classes or [] %}<option value="{{ c }}"></option>{% endfor %}
+                </datalist>
+                <button type="button" class="fb-btn primary" id="submitActual">Send</button>
+              </div>
+            </div>
+            <div class="fb-thanks" id="feedbackThanks" hidden>Thank you — recorded.</div>
+          </div>
           <div class="result-actions">
             <button class="btn-new" onclick="resetForm()"><i class="fas fa-plus me-1" style="font-size:0.78rem"></i> New
               prediction</button>
@@ -1276,6 +1354,86 @@
         wrap.hidden = false;
       }
 
+      /* ---- Feedback -------------------------------------------------- */
+      let currentPredictionId = null;
+
+      function resetFeedback(predictionId) {
+        currentPredictionId = predictionId || null;
+        const box = document.getElementById('feedbackBox');
+        // Nothing to attach feedback to if the server could not store the row.
+        box.hidden = !currentPredictionId;
+        document.getElementById('feedbackActions').hidden = false;
+        document.getElementById('feedbackQuestion').hidden = false;
+        document.getElementById('feedbackFollowup').hidden = true;
+        document.getElementById('feedbackThanks').hidden = true;
+        document.getElementById('actualCrop').value = '';
+        box.querySelectorAll('.fb-btn').forEach(b => { b.disabled = false; });
+      }
+
+      async function sendFeedback(verdict, actualCrop) {
+        if (!currentPredictionId) return false;
+        try {
+          const res = await fetch('{{ url_for("api.feedback") }}', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Requested-With': 'XMLHttpRequest',
+              'X-CSRFToken': csrfToken
+            },
+            body: JSON.stringify({
+              prediction_id: currentPredictionId,
+              verdict: verdict,
+              actual_crop: actualCrop || null
+            })
+          });
+          if (!res.ok) {
+            const body = await res.json().catch(() => ({}));
+            showError(body.error || 'Could not record your feedback.');
+            return false;
+          }
+          return true;
+        } catch (err) {
+          showError('Could not reach the server to record your feedback.');
+          return false;
+        }
+      }
+
+      function thankUser() {
+        document.getElementById('feedbackQuestion').hidden = true;
+        document.getElementById('feedbackActions').hidden = true;
+        document.getElementById('feedbackFollowup').hidden = true;
+        document.getElementById('feedbackThanks').hidden = false;
+      }
+
+      document.getElementById('feedbackActions').addEventListener('click', async function (e) {
+        const btn = e.target.closest('.fb-btn');
+        if (!btn) return;
+        const verdict = btn.dataset.verdict;
+        btn.disabled = true;
+
+        if (verdict === 'correct') {
+          if (await sendFeedback('correct', null)) thankUser();
+          else btn.disabled = false;
+          return;
+        }
+        // "No" records the verdict immediately, then asks the optional
+        // follow-up. Recording first means a user who abandons the second
+        // step still contributes the fact that the answer was wrong.
+        if (await sendFeedback('incorrect', null)) {
+          document.getElementById('feedbackQuestion').hidden = true;
+          document.getElementById('feedbackActions').hidden = true;
+          document.getElementById('feedbackFollowup').hidden = false;
+        } else {
+          btn.disabled = false;
+        }
+      });
+
+      document.getElementById('submitActual').addEventListener('click', async function () {
+        const actual = document.getElementById('actualCrop').value.trim();
+        if (actual && !await sendFeedback('incorrect', actual)) return;
+        thankUser();
+      });
+
       function showResult(result, inputs) {
         const crop = result.prediction;
         const panel = document.getElementById('resultPanel');
@@ -1289,6 +1447,7 @@
 
         showReliability(result);
         showAlternatives(result.top_k);
+        resetFeedback(result.prediction_id);
 
         const fill = document.getElementById('confFill');
         fill.style.width = '0%';

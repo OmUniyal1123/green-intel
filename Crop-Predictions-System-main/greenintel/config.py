@@ -40,6 +40,15 @@ class Config:
     MIN_CONFIDENCE = float(os.environ.get("MIN_CONFIDENCE", "0.40"))
     TOP_K = _int("TOP_K", 3)
 
+    # Prediction store. instance/ is the conventional Flask location for
+    # per-deployment data and is gitignored.
+    DATABASE_PATH = Path(os.environ.get("DATABASE_PATH", BASE_DIR / "instance" / "greenintel.sqlite3"))
+    STORE_PREDICTIONS = _bool("STORE_PREDICTIONS", True)
+
+    # Guards /admin. Without it the dashboard is open to anyone who can reach
+    # the host, so production refuses to start unless it is set.
+    ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN")
+
     # Rate limiting. memory:// is per-process: with >1 gunicorn worker the real
     # limit is N x the configured value. Point this at Redis in production.
     RATELIMIT_STORAGE_URI = os.environ.get("RATELIMIT_STORAGE_URI", "memory://")
@@ -63,6 +72,9 @@ class TestConfig(Config):
     WTF_CSRF_ENABLED = False
     RATELIMIT_ENABLED = False
     SESSION_COOKIE_SECURE = False
+    # A per-run file, so tests never read or clobber real alpha data.
+    DATABASE_PATH = BASE_DIR / "instance" / "test-greenintel.sqlite3"
+    ADMIN_TOKEN = "test-admin-token"
 
 
 class ConfigError(RuntimeError):
@@ -87,6 +99,12 @@ def validate(config: type[Config]) -> None:
             raise ConfigError(
                 "FLASK_DEBUG must be false in production: the Werkzeug debugger "
                 "exposes an interactive console that is remote code execution."
+            )
+        if not config.ADMIN_TOKEN:
+            raise ConfigError(
+                "ADMIN_TOKEN must be set when APP_ENV=production, otherwise /admin "
+                "exposes every stored prediction to anyone who can reach the host. "
+                "Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(32))\""
             )
         if config.RATELIMIT_STORAGE_URI.startswith("memory://"):
             # A warning, not a hard failure: single-worker deploys are still correct.

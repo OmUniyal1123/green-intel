@@ -20,7 +20,12 @@ VALID = {"N": 90, "P": 42, "K": 43, "temperature": 20.9,
 
 
 @pytest.fixture(scope="module")
-def app():
+def app(tmp_path_factory):
+    # Point the prediction store at a throwaway file so tests never touch
+    # whatever real alpha data sits in instance/.
+    from greenintel.config import TestConfig
+
+    TestConfig.DATABASE_PATH = tmp_path_factory.mktemp("db") / "test.sqlite3"
     return create_test_app()
 
 
@@ -199,3 +204,80 @@ def test_security_headers(client):
 def test_request_id_is_echoed(client):
     res = client.get("/", headers={"X-Request-ID": "trace-abc"})
     assert res.headers["X-Request-ID"] == "trace-abc"
+
+
+# -------------------------------------------------------- storage/feedback
+
+ADMIN = {"token": "test-admin-token"}
+
+
+def test_prediction_is_persisted(client, model_ready):
+    body = client.post("/predict", json=VALID).get_json()
+    assert body["prediction_id"], "prediction was not recorded"
+
+
+def test_feedback_roundtrip(client, model_ready):
+    pid = client.post("/predict", json=VALID).get_json()["prediction_id"]
+    res = client.post("/feedback", json={"prediction_id": pid, "verdict": "correct"})
+    assert res.status_code == 200
+    assert res.get_json()["verdict"] == "correct"
+
+
+def test_feedback_with_actual_crop(client, model_ready):
+    pid = client.post("/predict", json=VALID).get_json()["prediction_id"]
+    res = client.post("/feedback", json={
+        "prediction_id": pid, "verdict": "incorrect", "actual_crop": "maize",
+    })
+    assert res.status_code == 200
+
+
+def test_feedback_rejects_unknown_crop(client, model_ready):
+    pid = client.post("/predict", json=VALID).get_json()["prediction_id"]
+    res = client.post("/feedback", json={
+        "prediction_id": pid, "verdict": "incorrect", "actual_crop": "dragonfruit",
+    })
+    assert res.status_code == 400
+
+
+def test_feedback_rejects_unknown_id(client):
+    res = client.post("/feedback", json={"prediction_id": "0" * 32, "verdict": "correct"})
+    assert res.status_code == 404
+
+
+def test_feedback_rejects_bad_verdict(client):
+    res = client.post("/feedback", json={"prediction_id": "x", "verdict": "maybe"})
+    assert res.status_code == 400
+
+
+def test_admin_requires_token(client):
+    """Wrong or missing token must look identical to a route that does not exist."""
+    assert client.get("/admin/").status_code == 404
+    assert client.get("/admin/?token=wrong").status_code == 404
+
+
+def test_admin_renders_with_token(client, model_ready):
+    client.post("/predict", json=VALID)
+    res = client.get("/admin/", query_string=ADMIN)
+    assert res.status_code == 200
+    assert b"Alpha Dashboard" in res.data
+
+
+def test_admin_summary_counts_predictions(client, model_ready):
+    client.post("/predict", json=VALID)
+    body = client.get("/admin/summary.json", query_string=ADMIN).get_json()
+    assert body["enabled"] is True
+    assert body["total"] >= 1
+
+
+def test_admin_csv_export(client, model_ready):
+    client.post("/predict", json=VALID)
+    res = client.get("/admin/export.csv", query_string=ADMIN)
+    assert res.status_code == 200
+    assert "text/csv" in res.headers["Content-Type"]
+    assert b"prediction" in res.data
+
+
+def test_ood_prediction_is_recorded_as_flagged(client, model_ready):
+    client.post("/predict", json={**VALID, "rainfall": 3000})
+    body = client.get("/admin/summary.json", query_string=ADMIN).get_json()
+    assert body["by_reliability"].get("out_of_distribution", 0) >= 1

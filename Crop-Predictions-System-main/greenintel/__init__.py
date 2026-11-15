@@ -12,6 +12,7 @@ from . import logging_setup
 from .config import BASE_DIR, Config, TestConfig, validate
 from .extensions import csrf, limiter, model_service
 from .model_service import load_metrics_file
+from .storage import storage
 
 log = logging.getLogger(__name__)
 
@@ -70,6 +71,11 @@ def _load_artifacts(app: Flask, config: type[Config]) -> None:
         metrics = model_service.metrics()
     app.config["MODEL_METRICS"] = metrics
 
+    if app.config["STORE_PREDICTIONS"]:
+        storage.init(Path(app.config["DATABASE_PATH"]))
+    else:
+        log.info("prediction storage disabled by configuration")
+
     if not model_service.ready and config.ENV == "production":
         # Start anyway and report unready: a worker that exits here would be
         # restarted forever by the supervisor with no page explaining why.
@@ -77,10 +83,11 @@ def _load_artifacts(app: Flask, config: type[Config]) -> None:
 
 
 def _register_blueprints(app: Flask) -> None:
-    from .blueprints import api_bp, pages_bp
+    from .blueprints import admin_bp, api_bp, pages_bp
 
     app.register_blueprint(pages_bp)
     app.register_blueprint(api_bp)
+    app.register_blueprint(admin_bp)
 
 
 def _register_endpoint_aliases(app: Flask) -> None:

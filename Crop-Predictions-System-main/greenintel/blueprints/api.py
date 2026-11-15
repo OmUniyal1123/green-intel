@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 
 import pandas as pd
-from flask import Blueprint, current_app, flash, jsonify, render_template, request
+from flask import Blueprint, current_app, flash, g, jsonify, render_template, request
 
 from ..contract import (
     FEATURES,
@@ -23,6 +23,7 @@ from ..contract import (
 )
 from ..extensions import limiter, model_service
 from ..model_service import ModelUnavailable
+from ..storage import storage
 
 log = logging.getLogger(__name__)
 api_bp = Blueprint("api", __name__)
@@ -43,7 +44,11 @@ def _wants_json() -> bool:
 @limiter.limit("20 per minute")
 def predict():
     if request.method == "GET":
-        return render_template("predict.html", support=model_service.support)
+        return render_template(
+            "predict.html",
+            support=model_service.support,
+            crop_classes=model_service.classes(),
+        )
 
     json_mode = _wants_json()
     payload = request.get_json(silent=True) if request.is_json else request.form.to_dict()
@@ -77,16 +82,64 @@ def predict():
         },
     )
 
+    # Record after responding-relevant work is done but before returning, so the
+    # id can be handed to the client for feedback. A storage failure is logged
+    # inside record() and must never fail the prediction the user asked for.
+    prediction_id = storage.record(
+        values=fv.values,
+        prediction=result.crop,
+        confidence=result.confidence,
+        reliability=result.reliability,
+        out_of_support=result.out_of_support,
+        model_name=model_service.health().get("model_name"),
+        request_id=getattr(g, "request_id", None),
+        source="api" if request.is_json else "web",
+    )
+
     if json_mode:
-        return jsonify(result.as_dict())
+        return jsonify({**result.as_dict(), "prediction_id": prediction_id})
     return render_template(
         "predict.html",
         prediction=result.crop,
         confidence=f"{result.confidence:.2f}",
         result=result.as_dict(),
+        prediction_id=prediction_id,
         form_data=payload,
         support=model_service.support,
+        crop_classes=model_service.classes(),
     )
+
+
+# --------------------------------------------------------------------------
+# Feedback: the only source of ground truth that is not the training set
+# --------------------------------------------------------------------------
+@api_bp.route("/feedback", methods=["POST"])
+@limiter.limit("30 per minute")
+def feedback():
+    payload = request.get_json(silent=True) or request.form.to_dict()
+    prediction_id = (payload.get("prediction_id") or "").strip()
+    verdict = (payload.get("verdict") or "").strip().lower()
+
+    if not prediction_id:
+        return jsonify({"error": "prediction_id is required"}), 400
+    if verdict not in {"correct", "incorrect"}:
+        return jsonify({"error": "verdict must be 'correct' or 'incorrect'"}), 400
+    if not storage.enabled:
+        return jsonify({"error": "Feedback storage is not available"}), 503
+
+    # Free text is accepted but bounded: it is written to a database and read
+    # back into a page, so it is untrusted input with a length limit.
+    actual = (payload.get("actual_crop") or "").strip()[:64] or None
+    note = (payload.get("note") or "").strip()[:500] or None
+
+    if actual and actual.lower() not in {c.lower() for c in model_service.classes()}:
+        return jsonify({"error": f"'{actual}' is not a crop this model knows"}), 400
+
+    if not storage.record_feedback(prediction_id, verdict, actual, note):
+        return jsonify({"error": "Unknown prediction_id"}), 404
+
+    log.info("feedback recorded", extra={"verdict": verdict, "actual_crop": actual})
+    return jsonify({"status": "recorded", "verdict": verdict})
 
 
 def _fail(json_mode: bool, errors: list[str], status: int):
@@ -94,7 +147,11 @@ def _fail(json_mode: bool, errors: list[str], status: int):
         return jsonify({"error": errors[0], "errors": errors}), status
     for message in errors:
         flash(message, "danger")
-    return render_template("predict.html", support=model_service.support), status
+    return render_template(
+        "predict.html",
+        support=model_service.support,
+        crop_classes=model_service.classes(),
+    ), status
 
 
 # --------------------------------------------------------------------------
