@@ -1,0 +1,27 @@
+# GreenIntel runtime dependencies.
+#
+# Versions are pinned on purpose. scikit-learn in particular MUST match the
+# version that produced the model artifact: unpickling an estimator across a
+# minor version is officially unsupported and can change predictions silently.
+# The current model.pkl was written by scikit-learn 1.5.0 and is being loaded
+# under 1.8.0 -- rerun `python train.py` to produce a matching bundle.
+
+Flask==3.0.0
+Flask-WTF==1.3.0          # CSRF protection (was imported but never declared)
+Flask-Limiter==4.1.1      # rate limiting   (was imported but never declared)
+Werkzeug==3.0.*
+
+pandas==3.0.2
+numpy==1.26.4
+scikit-learn==1.8.0
+scipy==1.17.1
+joblib==1.5.3
+
+# WSGI servers. The Flask development server is single-threaded and must not
+# serve real users.
+gunicorn==26.0.0; sys_platform != "win32"
+waitress==3.0.2; sys_platform == "win32"
+
+# Optional: shared rate-limit storage. memory:// is per-process, so with more
+# than one worker the effective limit is workers x the configured value.
+# redis==5.2.1

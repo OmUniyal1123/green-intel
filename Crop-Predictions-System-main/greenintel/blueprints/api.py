@@ -1,0 +1,228 @@
+"""
+Prediction endpoints: one single-row, one batch CSV.
+
+Both build their feature matrix through greenintel.contract, so they cannot drift
+apart the way the original /predict (unnamed numpy array) and /upload
+(lowercased DataFrame) did -- that drift is what made /upload raise ValueError on
+every request while /predict kept working.
+"""
+
+from __future__ import annotations
+
+import logging
+
+import pandas as pd
+from flask import Blueprint, current_app, flash, jsonify, render_template, request
+
+from ..contract import (
+    FEATURES,
+    ValidationError,
+    canonicalise_columns,
+    missing_features,
+    parse_features,
+)
+from ..extensions import limiter, model_service
+from ..model_service import ModelUnavailable
+
+log = logging.getLogger(__name__)
+api_bp = Blueprint("api", __name__)
+
+
+def _wants_json() -> bool:
+    return (
+        request.is_json
+        or request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or request.accept_mimetypes.best == "application/json"
+    )
+
+
+# --------------------------------------------------------------------------
+# Single prediction
+# --------------------------------------------------------------------------
+@api_bp.route("/predict", methods=["GET", "POST"])
+@limiter.limit("20 per minute")
+def predict():
+    if request.method == "GET":
+        return render_template("predict.html", support=model_service.support)
+
+    json_mode = _wants_json()
+    payload = request.get_json(silent=True) if request.is_json else request.form.to_dict()
+    if payload is None:
+        return _fail(json_mode, ["Request body is not valid JSON"], 400)
+
+    try:
+        fv = parse_features(payload, support=model_service.support)
+    except ValidationError as exc:
+        # Log the field names that failed, never the values: soil readings tied to
+        # an IP are user data, and logs are the easiest place to leak them.
+        log.info("validation rejected", extra={"fields": len(exc.errors)})
+        return _fail(json_mode, exc.errors, 400)
+
+    try:
+        result = model_service.predict_one(fv)
+    except ModelUnavailable as exc:
+        log.error("prediction requested with no model: %s", exc)
+        return _fail(json_mode, ["Prediction model is currently unavailable"], 503)
+    except Exception:  # noqa: BLE001
+        log.exception("inference failed")
+        return _fail(json_mode, ["Prediction failed, please try again"], 500)
+
+    log.info(
+        "prediction served",
+        extra={
+            "crop": result.crop,
+            "confidence": round(result.confidence, 2),
+            "reliability": result.reliability,
+            "ood_features": ",".join(result.out_of_support) or None,
+        },
+    )
+
+    if json_mode:
+        return jsonify(result.as_dict())
+    return render_template(
+        "predict.html",
+        prediction=result.crop,
+        confidence=f"{result.confidence:.2f}",
+        result=result.as_dict(),
+        form_data=payload,
+        support=model_service.support,
+    )
+
+
+def _fail(json_mode: bool, errors: list[str], status: int):
+    if json_mode:
+        return jsonify({"error": errors[0], "errors": errors}), status
+    for message in errors:
+        flash(message, "danger")
+    return render_template("predict.html", support=model_service.support), status
+
+
+# --------------------------------------------------------------------------
+# Batch CSV
+# --------------------------------------------------------------------------
+@api_bp.route("/upload", methods=["GET", "POST"])
+@limiter.limit("10 per minute")
+def upload():
+    if request.method == "GET":
+        return render_template("upload.html", required_columns=list(FEATURES))
+
+    file = request.files.get("file")
+    if file is None or not file.filename:
+        return _upload_error("Please choose a CSV file.", 400)
+    if not file.filename.lower().endswith(".csv"):
+        return _upload_error("Only .csv files are accepted.", 400)
+
+    max_rows = current_app.config["UPLOAD_MAX_ROWS"]
+    try:
+        # nrows caps the parse itself, so a 4 MB file of 500k rows never
+        # materialises in memory. MAX_CONTENT_LENGTH caps the upload before this.
+        df = pd.read_csv(file.stream, nrows=max_rows + 1)
+    except pd.errors.EmptyDataError:
+        return _upload_error("That file is empty.", 400)
+    except (pd.errors.ParserError, UnicodeDecodeError) as exc:
+        log.info("unparseable upload: %s", type(exc).__name__)
+        return _upload_error("That file could not be read as CSV (check the delimiter and encoding).", 400)
+
+    truncated = len(df) > max_rows
+    if truncated:
+        df = df.head(max_rows)
+    if df.empty:
+        return _upload_error("That file has a header but no data rows.", 400)
+
+    df = canonicalise_columns(df)
+    missing = missing_features(df)
+    if missing:
+        return _upload_error(f"Missing required columns: {', '.join(missing)}", 400)
+
+    # Coerce to numeric and drop rows that cannot be scored, rather than letting a
+    # single bad cell turn the whole column into object dtype and fail at predict.
+    numeric = df.loc[:, list(FEATURES)].apply(pd.to_numeric, errors="coerce")
+    bad_rows = int(numeric.isna().any(axis=1).sum())
+    numeric = numeric.dropna()
+    if numeric.empty:
+        return _upload_error("No row had valid numeric values in all seven feature columns.", 400)
+
+    try:
+        scored = model_service.predict_frame(numeric)
+    except ModelUnavailable:
+        return _upload_error("Prediction model is currently unavailable.", 503)
+    except Exception:  # noqa: BLE001
+        log.exception("batch inference failed")
+        return _upload_error("Scoring failed. Please check the file and try again.", 500)
+
+    flagged = int((scored["reliability"] != "ok").sum())
+    log.info(
+        "batch scored",
+        extra={"rows": len(scored), "skipped_rows": bad_rows, "flagged": flagged,
+               "truncated": truncated},
+    )
+
+    if truncated:
+        flash(f"Only the first {max_rows:,} rows were scored.", "info")
+    if bad_rows:
+        flash(f"{bad_rows} row(s) were skipped because of non-numeric or missing values.", "warning")
+    if flagged:
+        flash(
+            f"{flagged} row(s) fall outside the model's training range or scored below the "
+            "confidence threshold - treat those predictions as unreliable.",
+            "warning",
+        )
+    flash(f"Scored {len(scored):,} row(s).", "success")
+
+    if _wants_json():
+        return jsonify({
+            "rows": len(scored),
+            "skipped_rows": bad_rows,
+            "truncated": truncated,
+            "flagged": flagged,
+            "results": scored.to_dict(orient="records"),
+        })
+
+    return render_template(
+        "upload.html",
+        required_columns=list(FEATURES),
+        # to_html escapes cell contents by default; the template must render this
+        # with |safe and must never be fed an un-escaped frame.
+        table_html=scored.to_html(
+            classes="table table-striped table-bordered table-sm", index=False, escape=True
+        ),
+        summary={"rows": len(scored), "skipped": bad_rows, "flagged": flagged},
+    )
+
+
+def _upload_error(message: str, status: int):
+    if _wants_json():
+        return jsonify({"error": message}), status
+    flash(message, "danger")
+    return render_template("upload.html", required_columns=list(FEATURES)), status
+
+
+# --------------------------------------------------------------------------
+# Operational endpoints
+# --------------------------------------------------------------------------
+@api_bp.route("/health")
+@limiter.exempt
+def health():
+    """Liveness: the process is up. Always 200 so a 503 means the process is gone."""
+    return jsonify({"status": "ok"})
+
+
+@api_bp.route("/ready")
+@limiter.exempt
+def ready():
+    """Readiness: this worker can actually serve predictions. Wire this to the LB."""
+    state = model_service.health()
+    return jsonify(state), (200 if state["model_loaded"] else 503)
+
+
+@api_bp.route("/model-info")
+@limiter.limit("30 per minute")
+def model_info():
+    """What is actually being served, for the UI and for support triage."""
+    return jsonify({
+        **model_service.health(),
+        "features": list(FEATURES),
+        "training_support": {k: list(v) for k, v in model_service.support.items()},
+        "classes": model_service.classes(),
+        "metrics": current_app.config["MODEL_METRICS"],
+    })

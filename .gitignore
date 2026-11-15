@@ -1,0 +1,47 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# --- Testing / tooling caches ---
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+pytest-cache-files-*/
+
+# --- Secrets. Never commit the real .env; .env.example is the template. ---
+.env
+*.key
+*.pem
+
+# --- Build outputs ---
+# artifacts/ is produced by `python train.py`. Regenerable from the dataset +
+# the pinned requirements, so it is a build output, not source. Keeping a 24 MB
+# model in git history makes every clone slow forever.
+Crop-Predictions-System-main/artifacts/
+
+# Legacy artifact, superseded by artifacts/crop_model.joblib. Pickled with
+# scikit-learn 1.5.0; kept on disk only as a fallback, not worth versioning.
+Crop-Predictions-System-main/model.pkl
+
+# Exact duplicate of the CSV next to it (10 MB of pure redundancy).
+*.csv.zip
+
+# --- Notebook noise ---
+.ipynb_checkpoints/
+
+# --- Local app data ---
+Crop-Predictions-System-main/instance/
+*.sqlite3
+*.db
+
+# --- OS / editor ---
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/

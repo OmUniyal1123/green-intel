@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} – GREEN Intel</title>
+  <style>
+    :root {
+      --bg: #f3f8f1;
+      --card: #ffffff;
+      --ink: #1b3022;
+      --muted: #5c7265;
+      --accent: #2e7d32;
+      --border: #d7e6d9;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0f1a12;
+        --card: #16241a;
+        --ink: #e8f2e9;
+        --muted: #9db3a3;
+        --accent: #7bc47f;
+        --border: #24382a;
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--ink);
+      font: 16px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 480px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 32px;
+      text-align: center;
+    }
+
+    .code {
+      font-size: 3rem;
+      font-weight: 700;
+      color: var(--accent);
+      line-height: 1;
+      margin: 0 0 8px;
+    }
+
+    h1 { font-size: 1.25rem; margin: 0 0 8px; }
+    p { color: var(--muted); margin: 0 0 24px; }
+
+    a.btn {
+      display: inline-block;
+      padding: 10px 20px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .rid {
+      margin-top: 20px;
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-family: ui-monospace, Consolas, monospace;
+      word-break: break-all;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="card">
+    <p class="code">{% block code %}{% endblock %}</p>
+    <h1>{{ title }}</h1>
+    <p>{{ detail }}</p>
+    <a class="btn" href="{{ url_for('pages.home') }}">Back to GREEN Intel</a>
+    {% if request.headers.get('X-Request-ID') %}
+    <div class="rid">Reference: {{ request.headers.get('X-Request-ID') }}</div>
+    {% endif %}
+  </main>
+</body>
+
+</html>

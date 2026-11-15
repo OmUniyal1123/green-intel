@@ -1,0 +1,12 @@
+-r requirements.txt
+
+pytest==8.3.4
+pytest-cov==6.0.0
+ruff==0.9.4
+
+# Notebook / analysis layer only. Not imported by the web app, so these are
+# deliberately NOT in requirements.txt: a production image should not carry
+# matplotlib and seaborn.
+matplotlib==3.10.0
+seaborn==0.13.2
+jupyter==1.1.1

@@ -1,0 +1,201 @@
+"""
+The regression tests that would have caught every bug found in the audit.
+
+    pip install -r requirements-dev.txt
+    pytest -q
+"""
+
+from __future__ import annotations
+
+import io
+import json
+
+import pytest
+
+from greenintel import create_test_app
+from greenintel.contract import FEATURES, ValidationError, parse_features
+
+VALID = {"N": 90, "P": 42, "K": 43, "temperature": 20.9,
+         "humidity": 82.0, "ph": 6.5, "rainfall": 202.9}
+
+
+@pytest.fixture(scope="module")
+def app():
+    return create_test_app()
+
+
+@pytest.fixture
+def client(app):
+    return app.test_client()
+
+
+@pytest.fixture
+def model_ready(app):
+    from greenintel.extensions import model_service
+    if not model_service.ready:
+        pytest.skip("no model artifact available")
+    return model_service
+
+
+# ------------------------------------------------------------ contract
+
+def test_feature_order_is_frozen():
+    """The bug: /upload built columns in a different case than fit time."""
+    assert FEATURES == ("N", "P", "K", "temperature", "humidity", "ph", "rainfall")
+
+
+def test_parse_reports_every_error_at_once():
+    with pytest.raises(ValidationError) as exc:
+        parse_features({"N": "abc", "P": 42})
+    assert len(exc.value.errors) >= 2
+
+
+@pytest.mark.parametrize("field,value", [("ph", 99), ("humidity", -1), ("N", "x"), ("rainfall", None)])
+def test_rejects_bad_values(field, value):
+    payload = {**VALID, field: value}
+    with pytest.raises(ValidationError):
+        parse_features(payload)
+
+
+def test_out_of_support_is_flagged_not_rejected():
+    """rainfall=2000 is physically possible but 7x anything the model ever saw."""
+    fv = parse_features({**VALID, "rainfall": 2000})
+    assert "rainfall" in fv.out_of_support
+
+
+def test_in_support_is_not_flagged():
+    assert parse_features(VALID).out_of_support == []
+
+
+# --------------------------------------------------------------- health
+
+def test_health_is_always_ok(client):
+    assert client.get("/health").status_code == 200
+
+
+def test_ready_reports_model_state(client):
+    body = client.get("/ready").get_json()
+    assert "model_loaded" in body and "degraded" in body
+
+
+# -------------------------------------------------------------- predict
+
+def test_predict_json_roundtrip(client, model_ready):
+    res = client.post("/predict", json=VALID)
+    assert res.status_code == 200
+    body = res.get_json()
+    assert body["prediction"]
+    assert 0 <= body["confidence"] <= 100
+    assert body["reliability"] == "ok"
+    assert len(body["top_k"]) >= 1
+
+
+def test_predict_flags_extrapolation(client, model_ready):
+    """
+    The audit's headline finding: rainfall=3000 scored 99.00% confidence, higher
+    than a legitimate input. It must now come back flagged.
+    """
+    res = client.post("/predict", json={**VALID, "rainfall": 3000})
+    assert res.status_code == 200
+    assert res.get_json()["reliability"] == "out_of_distribution"
+
+
+def test_predict_rejects_missing_field(client):
+    bad = {k: v for k, v in VALID.items() if k != "ph"}
+    res = client.post("/predict", json=bad)
+    assert res.status_code == 400
+    assert "ph" in json.dumps(res.get_json())
+
+
+def test_predict_rejects_garbage_body(client):
+    res = client.post("/predict", data="not json", content_type="application/json")
+    assert res.status_code == 400
+
+
+# --------------------------------------------------------------- upload
+
+def _csv(rows: list[dict], header: list[str] | None = None) -> io.BytesIO:
+    """Build a CSV whose header casing can differ from the canonical field names."""
+    header = header or list(VALID)
+    canonical = {h.lower(): h for h in VALID}
+    lines = [",".join(header)]
+    lines += [",".join(str(r[canonical[h.lower()]]) for h in header) for r in rows]
+    return io.BytesIO("\n".join(lines).encode())
+
+
+def test_upload_scores_rows(client, model_ready):
+    """
+    The regression: this path raised ValueError on EVERY request because the
+    route lowercased the headers the model was fitted with.
+    """
+    data = {"file": (_csv([VALID, VALID]), "soil.csv")}
+    res = client.post("/upload", data=data, content_type="multipart/form-data",
+                      headers={"Accept": "application/json"})
+    assert res.status_code == 200, res.get_data(as_text=True)[:300]
+    body = res.get_json()
+    assert body["rows"] == 2
+    assert body["results"][0]["predicted_crop"]
+
+
+def test_upload_accepts_lowercase_headers(client, model_ready):
+    header = [h.lower() for h in VALID]
+    data = {"file": (_csv([VALID], header=header), "soil.csv")}
+    res = client.post("/upload", data=data, content_type="multipart/form-data",
+                      headers={"Accept": "application/json"})
+    assert res.status_code == 200
+
+
+def test_upload_rejects_missing_column(client):
+    header = [h for h in VALID if h != "ph"]
+    data = {"file": (_csv([VALID], header=header), "soil.csv")}
+    res = client.post("/upload", data=data, content_type="multipart/form-data",
+                      headers={"Accept": "application/json"})
+    assert res.status_code == 400
+    assert "ph" in res.get_json()["error"]
+
+
+def test_upload_skips_non_numeric_rows(client, model_ready):
+    rows = [VALID, {**VALID, "N": "oops"}]
+    data = {"file": (_csv(rows), "soil.csv")}
+    res = client.post("/upload", data=data, content_type="multipart/form-data",
+                      headers={"Accept": "application/json"})
+    assert res.status_code == 200
+    assert res.get_json()["skipped_rows"] == 1
+
+
+def test_upload_rejects_non_csv(client):
+    data = {"file": (io.BytesIO(b"\x00\x01"), "payload.exe")}
+    res = client.post("/upload", data=data, content_type="multipart/form-data",
+                      headers={"Accept": "application/json"})
+    assert res.status_code == 400
+
+
+# ---------------------------------------------------------------- pages
+
+@pytest.mark.parametrize("route", ["/", "/analysis", "/msp", "/supervised", "/cube"])
+def test_pages_render(client, route):
+    assert client.get(route).status_code == 200
+
+
+def test_404_renders_a_real_page(client):
+    """The original app referenced templates/404.html, which did not exist."""
+    res = client.get("/definitely-not-a-route")
+    assert res.status_code == 404
+    assert b"404" in res.data
+
+
+def test_404_as_json(client):
+    res = client.get("/nope", headers={"Accept": "application/json"})
+    assert res.status_code == 404
+    assert res.get_json()["status"] == 404
+
+
+def test_security_headers(client):
+    headers = client.get("/").headers
+    assert headers["X-Content-Type-Options"] == "nosniff"
+    assert headers["X-Frame-Options"] == "DENY"
+
+
+def test_request_id_is_echoed(client):
+    res = client.get("/", headers={"X-Request-ID": "trace-abc"})
+    assert res.headers["X-Request-ID"] == "trace-abc"
