@@ -105,7 +105,7 @@ as a single prediction.{% endblock %}
   {% for category, message in messages %}
   <div class="notice {{ 'severe' if category in ['danger','error'] else ('good' if category == 'success' else '') }}"
     style="margin-bottom:14px">
-    <span>{{ '⚠' if category in ['danger','error'] else ('✓' if category == 'success' else '△') }}</span>
+    <span>{% if category in ['danger','error'] %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>{% elif category == 'success' %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m20 6-11 11-5-5"/></svg>{% else %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>{% endif %}</span>
     <div>{{ message }}</div>
   </div>
   {% endfor %}

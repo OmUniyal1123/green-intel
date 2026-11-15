@@ -212,6 +212,53 @@ def test_every_page_carries_the_shared_nav(client, route):
     assert "editorial.css" in html, f"{route} does not load the shared stylesheet"
 
 
+EMOJI_RANGES = [
+    (0x1F300, 0x1FAFF), (0x2600, 0x27BF), (0x2B00, 0x2BFF), (0x25A0, 0x25FF),
+]
+
+
+def _emoji_in(text: str) -> list[str]:
+    return [c for c in text
+            if any(lo <= ord(c) <= hi for lo, hi in EMOJI_RANGES)]
+
+
+@pytest.mark.parametrize(
+    "route", ["/", "/predict", "/climate", "/supervised", "/analysis", "/upload", "/msp"])
+def test_no_emoji_used_as_icons(client, route):
+    """
+    Design rule: icons are inline SVG, never emoji.
+
+    Emoji render differently on every platform, cannot inherit `color`, and are
+    announced as prose by screen readers in the middle of a label.
+    """
+    found = _emoji_in(client.get(route).get_data(as_text=True))
+    assert not found, f"{route} renders emoji: {found[:10]}"
+
+
+@pytest.mark.parametrize(
+    "route", ["/", "/predict", "/climate", "/supervised", "/analysis", "/upload", "/msp"])
+def test_theme_toggle_and_no_flash_bootstrap(client, route):
+    html = client.get(route).get_data(as_text=True)
+    assert 'id="theme-toggle"' in html, f"{route} has no theme control"
+    # The inline bootstrap must run before any stylesheet paints, otherwise a
+    # dark-mode reader gets a white flash on every navigation.
+    assert "gi-theme" in html, f"{route} is missing the no-flash theme bootstrap"
+
+
+def test_light_is_the_default_theme(client):
+    css = client.get("/static/editorial.css").get_data(as_text=True)
+    assert "--paper: #fbf9f4" in css, "light palette is not the :root default"
+    assert '[data-theme="dark"]' in css, "dark theme should remain available"
+    # Dark must be an explicit choice, never inferred from the OS.
+    assert "prefers-color-scheme" not in css
+
+
+def test_css_respects_reduced_motion_and_focus(client):
+    css = client.get("/static/editorial.css").get_data(as_text=True)
+    assert "prefers-reduced-motion" in css
+    assert ":focus-visible" in css
+
+
 def test_msp_prices_come_from_the_dataset(client):
     """Prices used to be hardcoded in the template; they must come from the CSV."""
     html = client.get("/msp").get_data(as_text=True)

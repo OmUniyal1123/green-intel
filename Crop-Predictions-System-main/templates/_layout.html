@@ -3,7 +3,20 @@
 
 <head>
   <meta charset="UTF-8">
+  <script>
+    // Runs before any stylesheet paints. Light is the default; dark is only
+    // applied when the reader has explicitly asked for it.
+    (function () {
+      try {
+        var t = localStorage.getItem('gi-theme');
+        document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>{% block title %}GREEN Intel{% endblock %}</title>
   <meta name="description" content="{% block description %}Soil and climate driven crop intelligence.{% endblock %}">
   <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -46,10 +59,14 @@
         {% endfor %}
       </div>
 
-      <span class="nav-status">
-        <span class="dot" id="nav-dot"></span>
-        <span id="nav-status-label">checking</span>
-      </span>
+      <div class="nav-tools">
+        <span class="nav-status">
+          <span class="dot" id="nav-dot"></span>
+          <span id="nav-status-label">checking</span>
+        </span>
+        <button type="button" class="theme-toggle" id="theme-toggle"
+                aria-label="Switch theme" title="Switch theme"></button>
+      </div>
     </div>
   </nav>
 

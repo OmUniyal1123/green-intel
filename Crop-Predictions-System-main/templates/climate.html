@@ -66,7 +66,7 @@ shown against the slice this model was trained on.{% endblock %}
   </div>
 
   <div class="notice" style="margin-top:22px">
-    <span>△</span>
+    <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span>
     <div>
       <b>The rainfall columns are not the same quantity</b>
       India's <em>annual</em> rainfall genuinely reaches 3,000&nbsp;mm in the Western Ghats and the
@@ -111,7 +111,7 @@ shown against the slice this model was trained on.{% endblock %}
   <div class="card-grid">
     <article class="tilt">
       <div class="layer">
-        <div class="card-icon">✓</div>
+        <div class="card-icon"><svg class="icon icon-lg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m20 6-11 11-5-5"/></svg></div>
         <div class="card-title">Inside the trained range</div>
         <div class="card-sub">reliability: ok</div>
         <div class="kv">
@@ -124,7 +124,7 @@ shown against the slice this model was trained on.{% endblock %}
     </article>
     <article class="tilt">
       <div class="layer">
-        <div class="card-icon">△</div>
+        <div class="card-icon"><svg class="icon icon-lg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></div>
         <div class="card-title">Below the threshold</div>
         <div class="card-sub">reliability: low_confidence</div>
         <div class="kv">
@@ -137,7 +137,7 @@ shown against the slice this model was trained on.{% endblock %}
     </article>
     <article class="tilt">
       <div class="layer">
-        <div class="card-icon">⚠</div>
+        <div class="card-icon"><svg class="icon icon-lg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></div>
         <div class="card-title">Outside the trained range</div>
         <div class="card-sub">reliability: out_of_distribution</div>
         <div class="kv">
@@ -174,19 +174,19 @@ shown against the slice this model was trained on.{% endblock %}
   };
 
   const META = [
-    { id: 'temperature', label: 'Temperature', unit: '°C', icon: '🌡️', dec: 1,
+    { id: 'temperature', label: 'Temperature', unit: '°C', icon: 'thermometer', dec: 1,
       note: 'Peak summer maxima across the northern plains and Thar belt reach 50 °C.' },
-    { id: 'rainfall', label: 'Rainfall', unit: 'mm', icon: '🌧️', dec: 0,
+    { id: 'rainfall', label: 'Rainfall', unit: 'mm', icon: 'rain', dec: 0,
       note: 'Annual totals span 2,000–3,000 mm in the Western Ghats and northeast hills.' },
-    { id: 'humidity', label: 'Relative humidity', unit: '%', icon: '💧', dec: 0,
+    { id: 'humidity', label: 'Relative humidity', unit: '%', icon: 'droplet', dec: 0,
       note: 'Coastal and northeastern zones hold above 80% through the monsoon.' },
-    { id: 'ph', label: 'Soil pH', unit: '', icon: '🧮', dec: 1,
+    { id: 'ph', label: 'Soil pH', unit: '', icon: 'scale', dec: 1,
       note: 'Acidic laterite soils through to alkaline arid soils above pH 8.5.' },
-    { id: 'N', label: 'Nitrogen', unit: 'kg/ha', icon: '🧪', dec: 0,
+    { id: 'N', label: 'Nitrogen', unit: 'kg/ha', icon: 'flask', dec: 0,
       note: 'Applied nitrogen; the single strongest nutrient signal in the dataset.' },
-    { id: 'P', label: 'Phosphorus', unit: 'kg/ha', icon: '🧫', dec: 0,
+    { id: 'P', label: 'Phosphorus', unit: 'kg/ha', icon: 'beaker', dec: 0,
       note: 'Phosphate availability, strongly pH dependent in practice.' },
-    { id: 'K', label: 'Potassium', unit: 'kg/ha', icon: '⚗️', dec: 0,
+    { id: 'K', label: 'Potassium', unit: 'kg/ha', icon: 'atom', dec: 0,
       note: 'Potash levels; the widest nutrient range in the training data.' }
   ];
 
@@ -229,7 +229,7 @@ shown against the slice this model was trained on.{% endblock %}
     return `
       <article class="tilt">
         <div class="layer">
-          <div class="card-icon">${m.icon}</div>
+          <div class="card-icon">${GI.icon(m.icon, {size: "lg"})}</div>
           <div class="card-title">${GI.esc(m.label)}</div>
           <div class="card-sub">${GI.esc(m.unit || 'dimensionless')}</div>
           <div class="kv">

@@ -76,7 +76,7 @@ honest about what it does not know.{% endblock %}
   <div class="card-grid">
     <a class="tilt" href="{{ url_for('api.predict') }}">
       <div class="layer">
-        <div class="card-icon">🌾</div>
+        <div class="card-icon" data-icon="wheat"></div>
         <div class="card-title">Recommend</div>
         <div class="card-sub">single prediction</div>
         <div class="kv">
@@ -89,7 +89,7 @@ honest about what it does not know.{% endblock %}
     </a>
     <a class="tilt" href="{{ url_for('pages.climate') }}">
       <div class="layer">
-        <div class="card-icon">🌡️</div>
+        <div class="card-icon" data-icon="thermometer"></div>
         <div class="card-title">Climate</div>
         <div class="card-sub">Indian parameter bounds</div>
         <div class="kv">
@@ -102,7 +102,7 @@ honest about what it does not know.{% endblock %}
     </a>
     <a class="tilt" href="{{ url_for('pages.supervised') }}">
       <div class="layer">
-        <div class="card-icon">📊</div>
+        <div class="card-icon" data-icon="chart"></div>
         <div class="card-title">Models</div>
         <div class="card-sub">benchmark leaderboard</div>
         <div class="kv">
@@ -115,7 +115,7 @@ honest about what it does not know.{% endblock %}
     </a>
     <a class="tilt" href="{{ url_for('pages.analysis') }}">
       <div class="layer">
-        <div class="card-icon">🔬</div>
+        <div class="card-icon" data-icon="microscope"></div>
         <div class="card-title">Analysis</div>
         <div class="card-sub">where it fails</div>
         <div class="kv">
@@ -128,7 +128,7 @@ honest about what it does not know.{% endblock %}
     </a>
     <a class="tilt" href="{{ url_for('api.upload') }}">
       <div class="layer">
-        <div class="card-icon">📄</div>
+        <div class="card-icon" data-icon="file"></div>
         <div class="card-title">Batch</div>
         <div class="card-sub">score a CSV</div>
         <div class="kv">
@@ -141,7 +141,7 @@ honest about what it does not know.{% endblock %}
     </a>
     <a class="tilt" href="{{ url_for('pages.msp') }}">
       <div class="layer">
-        <div class="card-icon">₹</div>
+        <div class="card-icon" data-icon="rupee"></div>
         <div class="card-title">Prices</div>
         <div class="card-sub">MSP reference</div>
         <div class="kv">
@@ -161,7 +161,7 @@ honest about what it does not know.{% endblock %}
     <h2>What this system does not claim</h2>
   </div>
   <div class="notice">
-    <span>△</span>
+    <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span>
     <div>
       <b>A 99% benchmark is a statement about the dataset, not about a field</b>
       The model is trained on a balanced 2,200-row public benchmark with near-separable classes.
@@ -181,6 +181,11 @@ honest about what it does not know.{% endblock %}
   (function () {
     const cfg = window.GI_CONFIG;
 
+    /* ---- card icons: inline SVG, never emoji ---- */
+    document.querySelectorAll('[data-icon]').forEach(el => {
+      el.innerHTML = GI.icon(el.dataset.icon, { size: 'lg' });
+    });
+
     /* ---- system health ---- */
     fetch(cfg.readyUrl, { cache: 'no-store' })
       .then(r => r.json())
@@ -191,7 +196,7 @@ honest about what it does not know.{% endblock %}
           : 'unavailable';
         if (!h.model_loaded) {
           GI.$('status-note').innerHTML =
-            '<div class="notice severe"><span>⚠</span><div>' +
+            '<div class="notice severe"><span>' + GI.icon('alert') + '</span><div>' +
             '<b>No model is loaded</b>Recommendations will return 503. ' +
             'Run <code>python app.py --train</code> to build the artifacts.' +
             '</div></div>';

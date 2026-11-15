@@ -92,7 +92,7 @@ dataset.{% endblock %}
     <h2>Reading these charts</h2>
   </div>
   <div class="notice">
-    <span>△</span>
+    <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span>
     <div>
       <b>The production charts aggregate a single unit only</b>
       The India production dataset records output in tonnes, bales and nuts. Summing those
@@ -213,7 +213,7 @@ dataset.{% endblock %}
       GI.esc(rows[0].crop) + '</div><span class="sub">F1 ' + GI.fmt(rows[0].f1, 2) + '</span></div>' +
       '</div>' +
       (weak.length >= 2
-        ? '<div class="notice" style="margin-top:22px"><span>△</span><div>' +
+        ? '<div class="notice" style="margin-top:22px"><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span><div>' +
         '<b>Two crops carry almost the whole error budget</b>' +
         GI.esc(weak.map(w => w.crop).join(' and ')) +
         ' score below 95 F1 while every other class sits at or near 100. They are mutually ' +

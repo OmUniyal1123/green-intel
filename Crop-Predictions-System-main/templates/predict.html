@@ -328,7 +328,7 @@ an explicit out-of-range warning.{% endblock %}
 
   <div id="result" aria-live="polite">
     <div class="result-head">
-      <div class="result-emoji" id="r-emoji">🌾</div>
+      <div class="result-emoji" id="r-emoji"></div>
       <div>
         <div class="result-label">Recommended crop</div>
         <div class="result-crop" id="r-crop">—</div>
@@ -341,7 +341,7 @@ an explicit out-of-range warning.{% endblock %}
     </div>
 
     <div class="notice" id="r-notice" style="margin-top:22px" hidden>
-      <span id="r-notice-icon">⚠</span>
+      <span id="r-notice-icon"></span>
       <div><b id="r-notice-title"></b><span id="r-notice-body"></span></div>
     </div>
 
@@ -411,13 +411,13 @@ an explicit out-of-range warning.{% endblock %}
   const TOLERANCE = 0.10;   // mirrors contract.SUPPORT_TOLERANCE
 
   const FIELDS = [
-    { id: 'N', label: 'Nitrogen', unit: 'kg/ha', icon: '🧪', dec: 0, sample: 90 },
-    { id: 'P', label: 'Phosphorus', unit: 'kg/ha', icon: '🧫', dec: 0, sample: 42 },
-    { id: 'K', label: 'Potassium', unit: 'kg/ha', icon: '⚗️', dec: 0, sample: 43 },
-    { id: 'temperature', label: 'Temperature', unit: '°C', icon: '🌡️', dec: 1, sample: 20.9 },
-    { id: 'humidity', label: 'Humidity', unit: '%', icon: '💧', dec: 0, sample: 82 },
-    { id: 'ph', label: 'Soil pH', unit: '', icon: '🧮', dec: 1, sample: 6.5 },
-    { id: 'rainfall', label: 'Rainfall', unit: 'mm', icon: '🌧️', dec: 0, sample: 202.9 }
+    { id: 'N', label: 'Nitrogen', unit: 'kg/ha', icon: 'flask', dec: 0, sample: 90 },
+    { id: 'P', label: 'Phosphorus', unit: 'kg/ha', icon: 'beaker', dec: 0, sample: 42 },
+    { id: 'K', label: 'Potassium', unit: 'kg/ha', icon: 'atom', dec: 0, sample: 43 },
+    { id: 'temperature', label: 'Temperature', unit: '°C', icon: 'thermometer', dec: 1, sample: 20.9 },
+    { id: 'humidity', label: 'Humidity', unit: '%', icon: 'droplet', dec: 0, sample: 82 },
+    { id: 'ph', label: 'Soil pH', unit: '', icon: 'scale', dec: 1, sample: 6.5 },
+    { id: 'rainfall', label: 'Rainfall', unit: 'mm', icon: 'rain', dec: 0, sample: 202.9 }
   ].map(f => {
     const [sLo, sHi] = SUPPORT[f.id] || FALLBACK_SUPPORT[f.id];
     const [eLo, eHi] = ENVELOPE[f.id] || FALLBACK_ENVELOPE[f.id];
@@ -428,19 +428,12 @@ an explicit out-of-range warning.{% endblock %}
     });
   });
 
-  const CROP_EMOJI = {
-    rice: '🌾', maize: '🌽', chickpea: '🫛', kidneybeans: '🫘', pigeonpeas: '🫛',
-    mothbeans: '🫘', mungbean: '🫛', blackgram: '🫘', lentil: '🫘', pomegranate: '🍎',
-    banana: '🍌', mango: '🥭', grapes: '🍇', watermelon: '🍉', muskmelon: '🍈',
-    apple: '🍏', orange: '🍊', papaya: '🍐', coconut: '🥥', cotton: '🧵',
-    jute: '🪢', coffee: '☕'
-  };
 
   /* ---------------- build the form ---------------- */
   GI.$('fields').innerHTML = FIELDS.map(f => `
     <div class="field">
       <label class="field-label" for="${f.id}">
-        <span>${f.icon} ${GI.esc(f.label)}</span>
+        <span>${GI.icon(f.icon)} ${GI.esc(f.label)}</span>
         <span class="field-unit">${GI.esc(f.unit)}</span>
       </label>
       <div class="field-wrap">
@@ -461,31 +454,32 @@ an explicit out-of-range warning.{% endblock %}
     const input = GI.$(f.id), pip = GI.$('pip-' + f.id);
     const raw = input.value.trim();
     input.classList.remove('invalid', 'warn');
-    pip.className = 'pip';
+    pip.className = 'pip'; pip.innerHTML = ''; pip.title = '';
 
     if (raw === '') return { ok: false, filled: false };
     const v = parseFloat(raw);
     if (isNaN(v)) {
       input.classList.add('invalid');
-      pip.className = 'pip err show'; pip.textContent = '!';
+      pip.className = 'pip err show'; pip.innerHTML = GI.icon('alert');
+      pip.title = 'Not a number';
       return { ok: false, filled: true };
     }
     // Tier 1 — physically impossible. Blocked; the server would 400 it anyway.
     if (v < f.hLo || v > f.hHi) {
       input.classList.add('invalid');
-      pip.className = 'pip err show'; pip.textContent = '!';
+      pip.className = 'pip err show'; pip.innerHTML = GI.icon('alert');
       pip.title = `Must be between ${f.hLo} and ${f.hHi}`;
       return { ok: false, filled: true };
     }
     // Tier 2 — possible, but never seen in training. Allowed, flagged.
     if (v < f.warnLo || v > f.warnHi) {
       input.classList.add('warn');
-      pip.className = 'pip warn show'; pip.textContent = '△';
+      pip.className = 'pip warn show'; pip.innerHTML = GI.icon('alert');
       pip.title = `Outside the trained range (${GI.fmt(f.sLo, f.dec)}–${GI.fmt(f.sHi, f.dec)}). `
         + 'The recommendation will be flagged unreliable.';
       return { ok: true, filled: true, warn: true };
     }
-    pip.className = 'pip ok show'; pip.textContent = '✓'; pip.title = '';
+    pip.className = 'pip ok show'; pip.innerHTML = GI.icon('check'); pip.title = 'In the trained range';
     return { ok: true, filled: true };
   }
 
@@ -549,7 +543,7 @@ an explicit out-of-range warning.{% endblock %}
 
   function showResult(r, inputs) {
     const crop = r.prediction || 'Unknown';
-    GI.$('r-emoji').textContent = CROP_EMOJI[String(crop).toLowerCase()] || '🌱';
+    GI.$('r-emoji').innerHTML = GI.icon('wheat', { size: 'lg' });
     GI.$('r-crop').textContent = crop;
     GI.$('r-conf').textContent = GI.fmtConf(r.confidence);
     setTimeout(() => { GI.$('r-conf-bar').style.width = (r.confidence || 0) + '%'; }, 40);
@@ -557,7 +551,7 @@ an explicit out-of-range warning.{% endblock %}
     const n = GI.$('r-notice');
     if (r.reliability === 'out_of_distribution') {
       n.hidden = false; n.classList.add('severe');
-      GI.$('r-notice-icon').textContent = '⚠';
+      GI.$('r-notice-icon').innerHTML = GI.icon('alert');
       GI.$('r-notice-title').textContent = 'Outside the model’s trained range';
       GI.$('r-notice-body').textContent =
         'Your reading for ' + ((r.out_of_support_features || []).join(', ') || 'one or more fields')
@@ -565,7 +559,7 @@ an explicit out-of-range warning.{% endblock %}
         + 'unreliable and confirm it against local agronomic advice.';
     } else if (r.reliability === 'low_confidence') {
       n.hidden = false; n.classList.remove('severe');
-      GI.$('r-notice-icon').textContent = '△';
+      GI.$('r-notice-icon').innerHTML = GI.icon('info');
       GI.$('r-notice-title').textContent = 'Low confidence';
       GI.$('r-notice-body').textContent =
         'No crop scored clearly above the others. Read the alternatives below rather than the '
@@ -576,7 +570,7 @@ an explicit out-of-range warning.{% endblock %}
     GI.$('r-alts').hidden = rest.length === 0;
     GI.$('r-alts-list').innerHTML = rest.map(c => `
       <div class="alt">
-        <span>${CROP_EMOJI[String(c.crop).toLowerCase()] || '🌱'} ${GI.esc(c.crop)}</span>
+        <span>${GI.icon('sprout')} ${GI.esc(c.crop)}</span>
         <span class="alt-track"><span style="width:${Math.max(c.probability, 1)}%"></span></span>
         <span class="alt-pct num">${GI.fmtConf(c.probability)}</span>
       </div>`).join('');

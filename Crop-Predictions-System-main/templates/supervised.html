@@ -32,7 +32,7 @@ and reported with fold-to-fold spread.{% endblock %}
     <h2>Reading these metrics</h2>
   </div>
   <div class="notice">
-    <span>ℹ</span>
+    <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></span>
     <div>
       <b>This is a 22-class classification problem, so RMSE, MAE and R² do not apply</b>
       Those metrics measure distance between a predicted number and a true number. "Predicted
@@ -90,7 +90,7 @@ and reported with fold-to-fold spread.{% endblock %}
   </div>
   <div class="verdict" id="dataset"></div>
   <div class="notice" style="margin-top:22px">
-    <span>△</span>
+    <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span>
     <div>
       <b>Limitation</b>
       These scores describe a balanced public benchmark with near-separable classes. They are not
@@ -175,7 +175,7 @@ and reported with fold-to-fold spread.{% endblock %}
 
       GI.$('calibration').innerHTML =
         (bestLoss.name !== accLeader
-          ? '<div class="notice good" style="margin-bottom:22px"><span>◆</span><div>' +
+          ? '<div class="notice good" style="margin-bottom:22px"><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m20 6-11 11-5-5"/></svg></span><div>' +
           '<b>' + GI.esc(bestLoss.name) + ' is the better-calibrated model</b>' +
           'It ranks ' + (models.findIndex(m => m.name === bestLoss.name) + 1) +
           ' on accuracy but first on log loss (' + GI.fmt(bestLoss.log_loss, 4) + ' against ' +
