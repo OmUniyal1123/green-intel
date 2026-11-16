@@ -1,0 +1,440 @@
+{% extends "_layout.html" %}
+{% set active_page = 'research' %}
+
+{% block title %}Research Paper — GREEN Intel{% endblock %}
+{% block description %}A controlled study of tabular–text feature fusion for weather severity regression, evaluated
+against an analytically derived Bayes limit.{% endblock %}
+
+{% block styles %}
+<style>
+  /* Two-column reading layout: sticky contents rail, then the manuscript.
+     Collapses to a single column below 1000px, where a sticky rail would eat
+     most of the viewport. */
+  .paper-layout {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 48px;
+    align-items: start;
+  }
+
+  @media (max-width: 1000px) {
+    .paper-layout {
+      grid-template-columns: 1fr;
+      gap: 28px;
+    }
+
+    .toc {
+      position: static !important;
+      max-height: none !important;
+    }
+  }
+
+  .toc {
+    position: sticky;
+    top: calc(var(--nav-h) + 20px);
+    max-height: calc(100vh - var(--nav-h) - 48px);
+    overflow-y: auto;
+    font-size: .8rem;
+    border-left: 1px solid var(--rule-soft);
+    padding-left: 16px;
+  }
+
+  .toc a {
+    display: block;
+    padding: 5px 0;
+    color: var(--text-faint);
+    text-decoration: none;
+    line-height: 1.35;
+    border-left: 2px solid transparent;
+    margin-left: -18px;
+    padding-left: 16px;
+    transition: color .15s ease, border-color .15s ease;
+  }
+
+  .toc a:hover {
+    color: var(--text);
+  }
+
+  .toc a.current {
+    color: var(--terracotta);
+    border-left-color: var(--terracotta);
+    font-weight: 600;
+  }
+
+  .toc .n {
+    display: inline-block;
+    min-width: 1.3em;
+    color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---- manuscript typography ---- */
+  .manuscript {
+    max-width: 74ch;
+    font-size: 1rem;
+    line-height: 1.75;
+    color: var(--text-dim);
+  }
+
+  .manuscript h2 {
+    font-family: var(--serif);
+    font-size: clamp(1.5rem, 2.6vw, 2rem);
+    color: var(--text);
+    margin: 3.2rem 0 1rem;
+    padding-top: 1.4rem;
+    padding-bottom: .5rem;
+    border-top: 1px solid var(--rule-soft);
+    scroll-margin-top: calc(var(--nav-h) + 20px);
+    text-wrap: balance;
+  }
+
+  .manuscript h2:first-of-type {
+    margin-top: 0;
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .manuscript h3 {
+    font-family: var(--sans);
+    font-size: 1.02rem;
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--text);
+    margin: 2.1rem 0 .7rem;
+    scroll-margin-top: calc(var(--nav-h) + 20px);
+  }
+
+  .manuscript p {
+    margin: 0 0 1.15rem;
+  }
+
+  .manuscript strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .manuscript ul,
+  .manuscript ol {
+    margin: 0 0 1.15rem;
+    padding-left: 1.4rem;
+  }
+
+  .manuscript li {
+    margin-bottom: .45rem;
+  }
+
+  .manuscript hr {
+    border: 0;
+    border-top: 1px solid var(--rule-soft);
+    margin: 2.4rem 0;
+  }
+
+  /* Scoping note and other block quotes read as editorial asides. */
+  .manuscript blockquote {
+    margin: 1.6rem 0;
+    padding: 16px 20px;
+    border: 1px solid var(--rule-soft);
+    border-left: 3px solid var(--amber);
+    border-radius: 10px;
+    background: var(--wash-amber);
+    font-size: .92rem;
+  }
+
+  .manuscript blockquote p:last-child {
+    margin-bottom: 0;
+  }
+
+  .manuscript table {
+    margin: 1.4rem 0 1.8rem;
+    font-size: .82rem;
+    background: var(--surface);
+    border: 1px solid var(--rule-soft);
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .manuscript th,
+  .manuscript td {
+    white-space: normal;
+  }
+
+  .manuscript td:not(:first-child),
+  .manuscript th:not(:first-child) {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .table-scroll {
+    overflow-x: auto;
+  }
+
+  /* MathJax display equations */
+  .manuscript mjx-container[display="true"] {
+    margin: 1.5rem 0 !important;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 4px 0;
+  }
+
+  .read-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+  }
+
+  .pill {
+    font-size: .68rem;
+    letter-spacing: .06em;
+    padding: 5px 11px;
+    border-radius: 20px;
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    color: var(--text-dim);
+  }
+
+  .dl-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px;
+  }
+
+  .dl {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 15px;
+    border: 1px solid var(--rule-soft);
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+    text-decoration: none;
+    color: var(--text);
+    font-size: .83rem;
+    font-weight: 500;
+    transition: border-color .2s ease, box-shadow .2s ease;
+  }
+
+  .dl:hover {
+    border-color: var(--terracotta);
+    box-shadow: var(--shadow-md);
+  }
+
+  .dl .sz {
+    font-size: .7rem;
+    color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .progress {
+    position: fixed;
+    top: var(--nav-h);
+    left: 0;
+    height: 2px;
+    background: var(--terracotta);
+    z-index: 39;
+    width: 0;
+    transition: width .1s linear;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<div class="progress" id="read-progress" aria-hidden="true"></div>
+
+<header class="masthead">
+  <div class="rule-top"></div>
+  <p class="eyebrow">Research Paper</p>
+  <h1>{{ paper.title if paper.available else 'Research paper' }}</h1>
+
+  {% if paper.available %}
+  <div class="read-meta">
+    <span class="pill">{{ '{:,}'.format(paper.word_count) }} words</span>
+    <span class="pill">~{{ (paper.word_count / 220) | round(0) | int }} min read</span>
+    <span class="pill">{{ paper.toc | length }} sections</span>
+    <span class="pill">sha {{ paper.sha256 }}</span>
+  </div>
+  {% endif %}
+</header>
+
+{% if not paper.available %}
+<section>
+  <div class="notice severe">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 9v4" />
+      <path d="M12 17h.01" />
+      <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+    </svg>
+    <div>
+      <b>The manuscript could not be loaded</b>
+      {{ paper.error }}. The paper is expected at <code>research-paper/manuscript.md</code>,
+      alongside the application directory. Set <code>PAPER_DIR</code> to point elsewhere.
+    </div>
+  </div>
+</section>
+{% else %}
+
+<section>
+  <div class="paper-layout">
+
+    <nav class="toc" aria-label="Table of contents">
+      <h3 style="margin-bottom:10px">Contents</h3>
+      {% for item in paper.toc %}
+      <a href="#{{ item.anchor }}" data-toc="{{ item.anchor }}">
+        {% if item.number %}<span class="n">{{ item.number }}</span>{% endif %}{{ item.label }}
+      </a>
+      {% endfor %}
+      <a href="#figures" data-toc="figures"><span class="n">F</span>Figures</a>
+      <a href="#artifacts" data-toc="artifacts"><span class="n">D</span>Download</a>
+    </nav>
+
+    <article class="manuscript" id="manuscript">
+      {{ paper.html | safe }}
+    </article>
+  </div>
+</section>
+
+<!-- ===================== FIGURES ===================== -->
+<section id="figures" style="scroll-margin-top:calc(var(--nav-h) + 20px)">
+  <div class="sec-head"><span class="idx">F</span>
+    <h2>Figures</h2>
+  </div>
+  <p class="sec-note">
+    Rendered by <code>make_figures.py</code> at publication settings. Each is also available
+    as PDF in the repository.
+  </p>
+  <div class="card-grid" style="grid-template-columns:repeat(auto-fit,minmax(340px,1fr))">
+    {% for fig in paper.figures %}
+    <figure class="plate">
+      <img src="{{ url_for('pages.research_figure', name=fig.file) }}" alt="{{ fig.caption }}" loading="lazy">
+      <figcaption>{{ fig.caption }}</figcaption>
+    </figure>
+    {% else %}
+    <p class="sec-note">No figures found. Run <code>python make_figures.py</code> in
+      <code>research-paper/</code>.</p>
+    {% endfor %}
+  </div>
+</section>
+
+<!-- ===================== ARTIFACTS ===================== -->
+<section id="artifacts" style="scroll-margin-top:calc(var(--nav-h) + 20px)">
+  <div class="sec-head"><span class="idx">D</span>
+    <h2>Download</h2>
+  </div>
+  <p class="sec-note">
+    The Markdown is the source of truth; the LaTeX is generated from it by
+    <code>to_latex.py</code>, so the two cannot drift apart.
+  </p>
+  <div class="dl-grid">
+    {% for d in paper.downloads %}
+    <a class="dl" href="{{ url_for('pages.research_download', key=d.key) }}">
+      <span>{{ d.label }}</span>
+      <span class="sz">{{ (d.bytes / 1024) | round(1) }} KB</span>
+    </a>
+    {% endfor %}
+  </div>
+
+  <div class="notice info" style="margin-top:24px">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 16v-4" />
+      <path d="M12 8h.01" />
+    </svg>
+    <div>
+      <b>Reproducing the results</b>
+      <code>python experiment.py --seeds 5</code> in <code>research-paper/</code> regenerates
+      every number in the paper in about 25 seconds. All 86 quantitative claims in the
+      manuscript were machine-checked against <code>results/metrics.json</code>.
+    </div>
+  </div>
+</section>
+
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+{% if paper.available %}
+<!-- MathJax renders the LaTeX equations the manuscript carries. Configured
+     before the script loads so it picks up the delimiters on first pass. -->
+<script>
+  window.MathJax = {
+    tex: {
+      inlineMath: [['$', '$']],
+      displayMath: [['$$', '$$']],
+      processEscapes: true
+    },
+    options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] },
+    startup: {
+      ready() {
+        MathJax.startup.defaultReady();
+        // Tables can overflow once equations are typeset; wrap them only after
+        // layout is final so the measurement is correct.
+        document.querySelectorAll('.manuscript table').forEach(t => {
+          if (t.parentElement.classList.contains('table-scroll')) return;
+          const wrap = document.createElement('div');
+          wrap.className = 'table-scroll';
+          t.parentNode.insertBefore(wrap, t);
+          wrap.appendChild(t);
+        });
+      }
+    }
+  };
+</script>
+<!-- tex-chtml is the HTML+CSS output bundle: it inherits the page's font
+     colour, so equations follow the light/dark theme without extra work. -->
+<script id="MathJax-script" async
+  src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js"></script>
+
+<script>
+  (function () {
+    /* ---- reading progress ---- */
+    const bar = GI.$('read-progress');
+    const article = GI.$('manuscript');
+
+    function onScroll() {
+      if (!article) return;
+      const top = article.offsetTop;
+      const height = article.offsetHeight - window.innerHeight;
+      const seen = Math.min(Math.max(window.scrollY - top, 0), Math.max(height, 1));
+      bar.style.width = (height > 0 ? (seen / height) * 100 : 0) + '%';
+    }
+
+    /* ---- active section in the contents rail ----
+       IntersectionObserver rather than a scroll handler: the browser does the
+       hit-testing off the main thread, so this stays smooth on a long page. */
+    const links = Array.from(document.querySelectorAll('[data-toc]'));
+    const byId = new Map(links.map(a => [a.dataset.toc, a]));
+    const headings = links
+      .map(a => document.getElementById(a.dataset.toc))
+      .filter(Boolean);
+
+    let current = null;
+    function setCurrent(id) {
+      if (id === current) return;
+      current = id;
+      links.forEach(a => a.classList.toggle('current', a.dataset.toc === id));
+    }
+
+    if ('IntersectionObserver' in window && headings.length) {
+      const seen = new Set();
+      const io = new IntersectionObserver((entries) => {
+        entries.forEach(e => e.isIntersecting ? seen.add(e.target.id) : seen.delete(e.target.id));
+        // Pick the earliest visible heading in document order.
+        const first = headings.find(h => seen.has(h.id));
+        if (first) setCurrent(first.id);
+      }, { rootMargin: '-15% 0px -70% 0px', threshold: 0 });
+      headings.forEach(h => io.observe(h));
+    }
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+  })();
+</script>
+{% endif %}
+{% endblock %}

@@ -45,6 +45,10 @@ class Config:
     DATABASE_PATH = Path(os.environ.get("DATABASE_PATH", BASE_DIR / "instance" / "greenintel.sqlite3"))
     STORE_PREDICTIONS = _bool("STORE_PREDICTIONS", True)
 
+    # The research manuscript sits outside the application tree so the paper
+    # and the app stay separately versioned; the app reads it, never copies it.
+    PAPER_DIR = Path(os.environ.get("PAPER_DIR", BASE_DIR.parent / "research-paper"))
+
     # Guards /admin. Without it the dashboard is open to anyone who can reach
     # the host, so production refuses to start unless it is set.
     ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN")

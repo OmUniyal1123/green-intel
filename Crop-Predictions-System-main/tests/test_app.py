@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 
 import pytest
 
@@ -191,16 +192,19 @@ def test_upload_rejects_non_csv(client):
 # ---------------------------------------------------------------- pages
 
 @pytest.mark.parametrize(
-    "route", ["/", "/analysis", "/msp", "/supervised", "/cube", "/climate", "/predict", "/upload"])
+    "route", ["/", "/analysis", "/msp", "/supervised", "/cube", "/climate", "/predict",
+              "/upload", "/research"])
 def test_pages_render(client, route):
     assert client.get(route).status_code == 200
 
 
-NAV_LABELS = ["Overview", "Recommend", "Climate", "Models", "Analysis", "Batch", "Prices"]
+NAV_LABELS = ["Overview", "Recommend", "Climate", "Models", "Analysis", "Paper",
+              "Batch", "Prices"]
 
 
 @pytest.mark.parametrize(
-    "route", ["/", "/predict", "/climate", "/supervised", "/analysis", "/upload", "/msp"])
+    "route", ["/", "/predict", "/climate", "/supervised", "/analysis", "/upload",
+              "/msp", "/research"])
 def test_every_page_carries_the_shared_nav(client, route):
     """
     The reported bug: the rebuilt predict page shipped with no navigation at
@@ -223,7 +227,8 @@ def _emoji_in(text: str) -> list[str]:
 
 
 @pytest.mark.parametrize(
-    "route", ["/", "/predict", "/climate", "/supervised", "/analysis", "/upload", "/msp"])
+    "route", ["/", "/predict", "/climate", "/supervised", "/analysis", "/upload",
+              "/msp", "/research"])
 def test_no_emoji_used_as_icons(client, route):
     """
     Design rule: icons are inline SVG, never emoji.
@@ -236,7 +241,8 @@ def test_no_emoji_used_as_icons(client, route):
 
 
 @pytest.mark.parametrize(
-    "route", ["/", "/predict", "/climate", "/supervised", "/analysis", "/upload", "/msp"])
+    "route", ["/", "/predict", "/climate", "/supervised", "/analysis", "/upload",
+              "/msp", "/research"])
 def test_theme_toggle_and_no_flash_bootstrap(client, route):
     html = client.get(route).get_data(as_text=True)
     assert 'id="theme-toggle"' in html, f"{route} has no theme control"
@@ -257,6 +263,51 @@ def test_css_respects_reduced_motion_and_focus(client):
     css = client.get("/static/editorial.css").get_data(as_text=True)
     assert "prefers-reduced-motion" in css
     assert ":focus-visible" in css
+
+
+def test_research_page_renders_the_manuscript(client):
+    html = client.get("/research").get_data(as_text=True)
+    assert "could not be loaded" not in html, "manuscript failed to load"
+    assert '<article class="manuscript"' in html
+    assert "Bayes" in html, "manuscript body is missing"
+    assert html.count("<table>") >= 5, "manuscript tables did not render"
+
+
+def test_research_math_survives_markdown(client):
+    """
+    Markdown's emphasis rule rewrites underscores, which corrupts every
+    equation containing a subscript. Math spans must be protected before
+    conversion and restored after.
+    """
+    html = client.get("/research").get_data(as_text=True)
+    dollar = "$"
+    pattern = re.escape(dollar) + r"[^" + re.escape(dollar) + r"\n]{1,120}" + re.escape(dollar)
+    spans = re.findall(pattern, html)
+    assert spans, "no math spans found at all"
+    mangled = [s for s in spans if "<em>" in s or "<strong>" in s]
+    assert not mangled, f"markdown mangled math: {mangled[:3]}"
+
+
+def test_research_figures_are_allow_listed(client):
+    """Figures live outside static/, so they are served by name allow-list."""
+    assert client.get("/research/figures/fig1_leaderboard.png").status_code == 200
+    # Anything not on the list is a 404, including traversal attempts.
+    assert client.get("/research/figures/evil.png").status_code == 404
+    assert client.get("/research/figures/../../manuscript.md").status_code == 404
+    assert client.get("/research/figures/..%2f..%2fmanuscript.md").status_code == 404
+
+
+@pytest.mark.parametrize("key", ["manuscript.md", "manuscript.tex", "metrics.json"])
+def test_research_downloads(client, key):
+    res = client.get(f"/research/download/{key}")
+    assert res.status_code == 200
+    assert len(res.data) > 1000
+    assert "attachment" in res.headers.get("Content-Disposition", "")
+
+
+def test_research_rejects_unknown_download(client):
+    assert client.get("/research/download/secrets").status_code == 404
+    assert client.get("/research/download/../config.py").status_code == 404
 
 
 def test_msp_prices_come_from_the_dataset(client):

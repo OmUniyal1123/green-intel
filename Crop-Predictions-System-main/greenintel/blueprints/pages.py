@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flask import Blueprint, current_app, render_template
+from flask import Blueprint, abort, current_app, render_template, send_file
 
 from ..extensions import model_service
 
@@ -49,6 +49,51 @@ def climate():
         climate_envelope=metrics.get("climate_envelope") or {},
         data_quality=metrics.get("data_quality") or {},
     )
+
+
+@pages_bp.route("/research")
+def research():
+    """Render the manuscript from ../research-paper/manuscript.md."""
+    from ..research import get_paper
+
+    paper_dir = Path(current_app.config["PAPER_DIR"])
+    paper = get_paper(paper_dir)
+    return render_template("research.html", paper=paper)
+
+
+@pages_bp.route("/research/figures/<path:name>")
+def research_figure(name: str):
+    """
+    Serve one manuscript figure.
+
+    The name is checked against an explicit allow-list rather than joined onto
+    a directory. Joining a request-supplied path onto a base directory is how
+    traversal bugs ship, and an allow-list cannot express "../../secrets".
+    """
+    from ..research import ALLOWED_FIGURES
+
+    if name not in ALLOWED_FIGURES:
+        abort(404)
+    path = Path(current_app.config["PAPER_DIR"]) / "figures" / name
+    if not path.is_file():
+        abort(404)
+    return send_file(path, mimetype="image/png", max_age=3600)
+
+
+@pages_bp.route("/research/download/<path:key>")
+def research_download(key: str):
+    """Serve one manuscript artefact, again from an explicit allow-list."""
+    from ..research import ALLOWED_DOWNLOADS
+
+    entry = ALLOWED_DOWNLOADS.get(key)
+    if entry is None:
+        abort(404)
+    rel, mimetype, _label = entry
+    path = Path(current_app.config["PAPER_DIR"]) / rel
+    if not path.is_file():
+        abort(404)
+    return send_file(path, mimetype=mimetype, as_attachment=True,
+                     download_name=path.name, max_age=0)
 
 
 @pages_bp.route("/msp")
