@@ -1,0 +1,554 @@
+{
+  "generated_at": "2026-11-16T02:52:18Z",
+  "python": "3.12.2",
+  "sklearn": "1.8.0",
+  "protocol": {
+    "n_samples": 3500,
+    "test_size": 0.2,
+    "n_train": 2800,
+    "n_test": 700,
+    "tfidf_max_features": 50,
+    "seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ],
+    "bounds": {
+      "temperature_c": [
+        25.0,
+        50.0
+      ],
+      "rainfall_mm": [
+        500.0,
+        3000.0
+      ],
+      "humidity_pct": [
+        30.0,
+        95.0
+      ],
+      "wind_speed_kmph": [
+        5.0,
+        45.0
+      ]
+    },
+    "noise_sd": 1.5,
+    "true_coefficients": {
+      "temperature_c": 0.8,
+      "humidity_pct": 0.15,
+      "rainfall_mm": 0.005,
+      "wind_speed_kmph": 0.0
+    }
+  },
+  "bayes_limit": {
+    "variance_components": {
+      "temperature_c": 33.3333,
+      "rainfall_mm": 13.0208,
+      "humidity_pct": 7.9219,
+      "wind_speed_kmph": 0.0
+    },
+    "noise_variance": 2.25,
+    "total_variance": 56.526,
+    "explained_share": {
+      "temperature_c": 0.5897,
+      "rainfall_mm": 0.2304,
+      "humidity_pct": 0.1401,
+      "wind_speed_kmph": 0.0
+    },
+    "noise_share": 0.0398,
+    "rmse_floor": 1.5,
+    "r2_ceiling": 0.9602
+  },
+  "leaderboard": [
+    {
+      "model": "Ridge",
+      "modality": "fused",
+      "n_seeds": 5,
+      "rmse_mean": 1.5133880375804656,
+      "rmse_std": 0.020893270188767212,
+      "mae_mean": 1.215871080223138,
+      "mae_std": 0.018369572535116133,
+      "r2_mean": 0.9594124666364314,
+      "r2_std": 0.0005659806798938417,
+      "fit_seconds": 0.005,
+      "n_features": 54
+    },
+    {
+      "model": "CatBoost",
+      "modality": "fused",
+      "n_seeds": 5,
+      "rmse_mean": 1.5728999216320496,
+      "rmse_std": 0.03680612837717277,
+      "mae_mean": 1.2654539065614459,
+      "mae_std": 0.029785548812031857,
+      "r2_mean": 0.9561397583769837,
+      "r2_std": 0.0018928772660833442,
+      "fit_seconds": 0.5366000000000001,
+      "n_features": 54
+    },
+    {
+      "model": "SVR (RBF)",
+      "modality": "fused",
+      "n_seeds": 5,
+      "rmse_mean": 1.6656589431728288,
+      "rmse_std": 0.02623811916518965,
+      "mae_mean": 1.3333709383024515,
+      "mae_std": 0.022358656107793563,
+      "r2_mean": 0.9508289102445042,
+      "r2_std": 0.0011734217653856715,
+      "fit_seconds": 0.368,
+      "n_features": 54
+    },
+    {
+      "model": "XGBoost",
+      "modality": "fused",
+      "n_seeds": 5,
+      "rmse_mean": 1.6667947429210759,
+      "rmse_std": 0.04491425745166081,
+      "mae_mean": 1.339443147100151,
+      "mae_std": 0.0322875464236665,
+      "r2_mean": 0.9507392266470666,
+      "r2_std": 0.00251579116816156,
+      "fit_seconds": 0.3286,
+      "n_features": 54
+    },
+    {
+      "model": "Random Forest",
+      "modality": "fused",
+      "n_seeds": 5,
+      "rmse_mean": 1.7106114072609688,
+      "rmse_std": 0.057943922889668605,
+      "mae_mean": 1.3732222323501244,
+      "mae_std": 0.05674856576980476,
+      "r2_mean": 0.9481021730186242,
+      "r2_std": 0.003283976863265323,
+      "fit_seconds": 0.4732,
+      "n_features": 54
+    },
+    {
+      "model": "Ridge",
+      "modality": "tabular",
+      "n_seeds": 5,
+      "rmse_mean": 1.498387977075162,
+      "rmse_std": 0.021725165411016763,
+      "mae_mean": 1.20402815437433,
+      "mae_std": 0.016299219442279578,
+      "r2_mean": 0.9602117402792179,
+      "r2_std": 0.0007051394809067252,
+      "fit_seconds": 0.0012000000000000001,
+      "n_features": 4
+    },
+    {
+      "model": "SVR (RBF)",
+      "modality": "tabular",
+      "n_seeds": 5,
+      "rmse_mean": 1.5275271732299553,
+      "rmse_std": 0.02352835941304971,
+      "mae_mean": 1.229328148209624,
+      "mae_std": 0.017849439365114676,
+      "r2_mean": 0.9586505839404194,
+      "r2_std": 0.0006940750119611275,
+      "fit_seconds": 0.18499999999999997,
+      "n_features": 4
+    },
+    {
+      "model": "CatBoost",
+      "modality": "tabular",
+      "n_seeds": 5,
+      "rmse_mean": 1.5501588596085933,
+      "rmse_std": 0.02822698982487339,
+      "mae_mean": 1.25142333706357,
+      "mae_std": 0.023950342628760685,
+      "r2_mean": 0.9574090030913268,
+      "r2_std": 0.00127253415842801,
+      "fit_seconds": 0.17,
+      "n_features": 4
+    },
+    {
+      "model": "XGBoost",
+      "modality": "tabular",
+      "n_seeds": 5,
+      "rmse_mean": 1.662372452864068,
+      "rmse_std": 0.028365849273861984,
+      "mae_mean": 1.3334926879077824,
+      "mae_std": 0.016137380124162576,
+      "r2_mean": 0.9510150263415713,
+      "r2_std": 0.001568709707495232,
+      "fit_seconds": 0.068,
+      "n_features": 4
+    },
+    {
+      "model": "Random Forest",
+      "modality": "tabular",
+      "n_seeds": 5,
+      "rmse_mean": 1.6719636523990307,
+      "rmse_std": 0.04893750156257624,
+      "mae_mean": 1.3455718303308615,
+      "mae_std": 0.052282966856568885,
+      "r2_mean": 0.9504338447619747,
+      "r2_std": 0.0026261508320939353,
+      "fit_seconds": 0.1474,
+      "n_features": 4
+    },
+    {
+      "model": "Ridge",
+      "modality": "text",
+      "n_seeds": 5,
+      "rmse_mean": 3.0840798409981227,
+      "rmse_std": 0.05176831980832495,
+      "mae_mean": 2.478312849461221,
+      "mae_std": 0.0640457769870388,
+      "r2_mean": 0.8314495334964592,
+      "r2_std": 0.0029258790209488396,
+      "fit_seconds": 0.004,
+      "n_features": 50
+    },
+    {
+      "model": "CatBoost",
+      "modality": "text",
+      "n_seeds": 5,
+      "rmse_mean": 3.2214397394472485,
+      "rmse_std": 0.0702070153108022,
+      "mae_mean": 2.5804651155404468,
+      "mae_std": 0.08035583715022536,
+      "r2_mean": 0.8159999169681724,
+      "r2_std": 0.008509069493923601,
+      "fit_seconds": 0.4718,
+      "n_features": 50
+    },
+    {
+      "model": "SVR (RBF)",
+      "modality": "text",
+      "n_seeds": 5,
+      "rmse_mean": 3.2826332580205033,
+      "rmse_std": 0.08413258367378837,
+      "mae_mean": 2.6365857282293326,
+      "mae_std": 0.081968095226551,
+      "r2_mean": 0.8090381012693737,
+      "r2_std": 0.006558785996254522,
+      "fit_seconds": 0.3094,
+      "n_features": 50
+    },
+    {
+      "model": "XGBoost",
+      "modality": "text",
+      "n_seeds": 5,
+      "rmse_mean": 3.3144311082601896,
+      "rmse_std": 0.12098567581512555,
+      "mae_mean": 2.6558874244404693,
+      "mae_std": 0.1454000766630897,
+      "r2_mean": 0.8051185884655631,
+      "r2_std": 0.014072249886921349,
+      "fit_seconds": 0.263,
+      "n_features": 50
+    },
+    {
+      "model": "Random Forest",
+      "modality": "text",
+      "n_seeds": 5,
+      "rmse_mean": 3.505125762577541,
+      "rmse_std": 0.1652980518158109,
+      "mae_mean": 2.8151858226409443,
+      "mae_std": 0.1649747422309081,
+      "r2_mean": 0.7818683101780489,
+      "r2_std": 0.02095374274863345,
+      "fit_seconds": 0.4264,
+      "n_features": 50
+    }
+  ],
+  "ablation": [
+    {
+      "model": "Ridge",
+      "modality": "fused",
+      "n_seeds": 5,
+      "rmse_mean": 1.5133880375804656,
+      "rmse_std": 0.020893270188767212,
+      "mae_mean": 1.215871080223138,
+      "mae_std": 0.018369572535116133,
+      "r2_mean": 0.9594124666364314,
+      "r2_std": 0.0005659806798938417,
+      "fit_seconds": 0.005,
+      "n_features": 54
+    },
+    {
+      "model": "CatBoost",
+      "modality": "fused",
+      "n_seeds": 5,
+      "rmse_mean": 1.5728999216320496,
+      "rmse_std": 0.03680612837717277,
+      "mae_mean": 1.2654539065614459,
+      "mae_std": 0.029785548812031857,
+      "r2_mean": 0.9561397583769837,
+      "r2_std": 0.0018928772660833442,
+      "fit_seconds": 0.5366000000000001,
+      "n_features": 54
+    },
+    {
+      "model": "SVR (RBF)",
+      "modality": "fused",
+      "n_seeds": 5,
+      "rmse_mean": 1.6656589431728288,
+      "rmse_std": 0.02623811916518965,
+      "mae_mean": 1.3333709383024515,
+      "mae_std": 0.022358656107793563,
+      "r2_mean": 0.9508289102445042,
+      "r2_std": 0.0011734217653856715,
+      "fit_seconds": 0.368,
+      "n_features": 54
+    },
+    {
+      "model": "XGBoost",
+      "modality": "fused",
+      "n_seeds": 5,
+      "rmse_mean": 1.6667947429210759,
+      "rmse_std": 0.04491425745166081,
+      "mae_mean": 1.339443147100151,
+      "mae_std": 0.0322875464236665,
+      "r2_mean": 0.9507392266470666,
+      "r2_std": 0.00251579116816156,
+      "fit_seconds": 0.3286,
+      "n_features": 54
+    },
+    {
+      "model": "Random Forest",
+      "modality": "fused",
+      "n_seeds": 5,
+      "rmse_mean": 1.7106114072609688,
+      "rmse_std": 0.057943922889668605,
+      "mae_mean": 1.3732222323501244,
+      "mae_std": 0.05674856576980476,
+      "r2_mean": 0.9481021730186242,
+      "r2_std": 0.003283976863265323,
+      "fit_seconds": 0.4732,
+      "n_features": 54
+    },
+    {
+      "model": "Ridge",
+      "modality": "tabular",
+      "n_seeds": 5,
+      "rmse_mean": 1.498387977075162,
+      "rmse_std": 0.021725165411016763,
+      "mae_mean": 1.20402815437433,
+      "mae_std": 0.016299219442279578,
+      "r2_mean": 0.9602117402792179,
+      "r2_std": 0.0007051394809067252,
+      "fit_seconds": 0.0012000000000000001,
+      "n_features": 4
+    },
+    {
+      "model": "SVR (RBF)",
+      "modality": "tabular",
+      "n_seeds": 5,
+      "rmse_mean": 1.5275271732299553,
+      "rmse_std": 0.02352835941304971,
+      "mae_mean": 1.229328148209624,
+      "mae_std": 0.017849439365114676,
+      "r2_mean": 0.9586505839404194,
+      "r2_std": 0.0006940750119611275,
+      "fit_seconds": 0.18499999999999997,
+      "n_features": 4
+    },
+    {
+      "model": "CatBoost",
+      "modality": "tabular",
+      "n_seeds": 5,
+      "rmse_mean": 1.5501588596085933,
+      "rmse_std": 0.02822698982487339,
+      "mae_mean": 1.25142333706357,
+      "mae_std": 0.023950342628760685,
+      "r2_mean": 0.9574090030913268,
+      "r2_std": 0.00127253415842801,
+      "fit_seconds": 0.17,
+      "n_features": 4
+    },
+    {
+      "model": "XGBoost",
+      "modality": "tabular",
+      "n_seeds": 5,
+      "rmse_mean": 1.662372452864068,
+      "rmse_std": 0.028365849273861984,
+      "mae_mean": 1.3334926879077824,
+      "mae_std": 0.016137380124162576,
+      "r2_mean": 0.9510150263415713,
+      "r2_std": 0.001568709707495232,
+      "fit_seconds": 0.068,
+      "n_features": 4
+    },
+    {
+      "model": "Random Forest",
+      "modality": "tabular",
+      "n_seeds": 5,
+      "rmse_mean": 1.6719636523990307,
+      "rmse_std": 0.04893750156257624,
+      "mae_mean": 1.3455718303308615,
+      "mae_std": 0.052282966856568885,
+      "r2_mean": 0.9504338447619747,
+      "r2_std": 0.0026261508320939353,
+      "fit_seconds": 0.1474,
+      "n_features": 4
+    },
+    {
+      "model": "Ridge",
+      "modality": "text",
+      "n_seeds": 5,
+      "rmse_mean": 3.0840798409981227,
+      "rmse_std": 0.05176831980832495,
+      "mae_mean": 2.478312849461221,
+      "mae_std": 0.0640457769870388,
+      "r2_mean": 0.8314495334964592,
+      "r2_std": 0.0029258790209488396,
+      "fit_seconds": 0.004,
+      "n_features": 50
+    },
+    {
+      "model": "CatBoost",
+      "modality": "text",
+      "n_seeds": 5,
+      "rmse_mean": 3.2214397394472485,
+      "rmse_std": 0.0702070153108022,
+      "mae_mean": 2.5804651155404468,
+      "mae_std": 0.08035583715022536,
+      "r2_mean": 0.8159999169681724,
+      "r2_std": 0.008509069493923601,
+      "fit_seconds": 0.4718,
+      "n_features": 50
+    },
+    {
+      "model": "SVR (RBF)",
+      "modality": "text",
+      "n_seeds": 5,
+      "rmse_mean": 3.2826332580205033,
+      "rmse_std": 0.08413258367378837,
+      "mae_mean": 2.6365857282293326,
+      "mae_std": 0.081968095226551,
+      "r2_mean": 0.8090381012693737,
+      "r2_std": 0.006558785996254522,
+      "fit_seconds": 0.3094,
+      "n_features": 50
+    },
+    {
+      "model": "XGBoost",
+      "modality": "text",
+      "n_seeds": 5,
+      "rmse_mean": 3.3144311082601896,
+      "rmse_std": 0.12098567581512555,
+      "mae_mean": 2.6558874244404693,
+      "mae_std": 0.1454000766630897,
+      "r2_mean": 0.8051185884655631,
+      "r2_std": 0.014072249886921349,
+      "fit_seconds": 0.263,
+      "n_features": 50
+    },
+    {
+      "model": "Random Forest",
+      "modality": "text",
+      "n_seeds": 5,
+      "rmse_mean": 3.505125762577541,
+      "rmse_std": 0.1652980518158109,
+      "mae_mean": 2.8151858226409443,
+      "mae_std": 0.1649747422309081,
+      "r2_mean": 0.7818683101780489,
+      "r2_std": 0.02095374274863345,
+      "fit_seconds": 0.4264,
+      "n_features": 50
+    }
+  ],
+  "paired_tests": [
+    {
+      "model": "SVR (RBF)",
+      "mean_rmse_fused": 1.6656589431728288,
+      "mean_rmse_tabular": 1.5275271732299553,
+      "mean_delta": 0.13813176994287377,
+      "t_statistic": 31.333255607995977,
+      "p_value": 6.182809377518878e-06,
+      "significant_at_05": true,
+      "direction": "tabular better"
+    },
+    {
+      "model": "Ridge",
+      "mean_rmse_fused": 1.5133880375804656,
+      "mean_rmse_tabular": 1.498387977075162,
+      "mean_delta": 0.015000060505303559,
+      "t_statistic": 8.028133694580283,
+      "p_value": 0.001306334634731448,
+      "significant_at_05": true,
+      "direction": "tabular better"
+    },
+    {
+      "model": "Random Forest",
+      "mean_rmse_fused": 1.7106114072609688,
+      "mean_rmse_tabular": 1.6719636523990307,
+      "mean_delta": 0.038647754861938124,
+      "t_statistic": 6.734335235503661,
+      "p_value": 0.002533277270752995,
+      "significant_at_05": true,
+      "direction": "tabular better"
+    },
+    {
+      "model": "CatBoost",
+      "mean_rmse_fused": 1.5728999216320496,
+      "mean_rmse_tabular": 1.5501588596085933,
+      "mean_delta": 0.02274106202345627,
+      "t_statistic": 2.1354987498326934,
+      "p_value": 0.09959026996849028,
+      "significant_at_05": false,
+      "direction": "tabular better"
+    },
+    {
+      "model": "XGBoost",
+      "mean_rmse_fused": 1.6667947429210759,
+      "mean_rmse_tabular": 1.662372452864068,
+      "mean_delta": 0.004422290057008027,
+      "t_statistic": 0.4662085243336429,
+      "p_value": 0.6653228775734463,
+      "significant_at_05": false,
+      "direction": "tabular better"
+    }
+  ],
+  "oracle": {
+    "rmse": 1.496274799819157,
+    "mae": 1.200846206931199,
+    "r2": 0.9603236307642959
+  },
+  "coefficient_recovery": {
+    "intercept": 0.20247791030285356,
+    "estimated": {
+      "temperature_c": 0.7890436124144407,
+      "rainfall_mm": 0.0050303637155100925,
+      "humidity_pct": 0.1530454120095481,
+      "wind_speed_kmph": 0.000867807550113788
+    },
+    "true": {
+      "temperature_c": 0.8,
+      "humidity_pct": 0.15,
+      "rainfall_mm": 0.005,
+      "wind_speed_kmph": 0.0
+    },
+    "max_abs_error": 0.01095638758555939,
+    "test": {
+      "rmse": 1.4805685600921068,
+      "mae": 1.185840985139872,
+      "r2": 0.9604538679754431
+    }
+  },
+  "feature_importance": {
+    "temperature_c": 0.5866585008504979,
+    "rainfall_mm": 0.2261806838392866,
+    "humidity_pct": 0.14994406472325641,
+    "wind_speed_kmph": 0.0031919538646160857,
+    "tfidf::the": 0.0025125992084736207,
+    "tfidf::with": 0.002078120061605203,
+    "tfidf::by": 0.0014425308477811409,
+    "tfidf::moderate": 0.0014372267836663209,
+    "tfidf::winds": 0.0014192366942309504,
+    "tfidf::no": 0.0012390944200365225,
+    "tfidf::conditions": 0.001221718023431949,
+    "tfidf::stations": 0.0009688503443009498,
+    "tfidf::dry": 0.0009587632560559224,
+    "tfidf::convective": 0.000921516473117246,
+    "tfidf::field": 0.000911240054604273,
+    "__text_block_share__": 0.03402479672234305
+  },
+  "runtime_seconds": 24.6
+}

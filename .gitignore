@@ -50,3 +50,6 @@ desktop.ini
 .DS_Store
 .vscode/
 .idea/
+
+# Python cache in the paper directory
+research-paper/__pycache__/
