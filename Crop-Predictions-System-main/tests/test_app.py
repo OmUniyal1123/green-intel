@@ -265,6 +265,75 @@ def test_css_respects_reduced_motion_and_focus(client):
     assert ":focus-visible" in css
 
 
+def test_analysis_gallery_is_server_rendered(client, app):
+    """
+    The reported bug: the gallery was built entirely in JavaScript from a
+    hardcoded array, so one scripting error left the grid empty and a renamed
+    file produced a broken image with no warning. Every chart must now be in
+    the HTML the server sends.
+    """
+    from pathlib import Path
+
+    from greenintel.charts import discover_charts
+
+    on_disk = discover_charts(Path(app.static_folder) / "images")
+    html = client.get("/analysis").get_data(as_text=True)
+
+    figures = re.findall(r'<figure class="plate"[^>]*data-zoom', html)
+    assert len(figures) == len(on_disk), (
+        f"{len(on_disk)} charts on disk but {len(figures)} rendered")
+    assert "const CHARTS" not in html, "gallery is still being built in JavaScript"
+
+
+def test_every_gallery_image_resolves(client, app):
+    """A referenced chart that 404s is exactly the 'not showing' symptom."""
+    html = client.get("/analysis").get_data(as_text=True)
+    srcs = re.findall(r'src="(/static/images/[^"]+)"', html)
+    assert srcs, "no chart images referenced at all"
+    broken = [s for s in srcs if client.get(s).status_code != 200]
+    assert not broken, f"broken chart URLs: {broken[:5]}"
+
+
+def test_no_chart_on_disk_is_omitted(client, app):
+    """Discovery is filesystem-driven, so nothing can sit unreferenced."""
+    import urllib.parse
+    from pathlib import Path
+
+    from greenintel.charts import discover_charts
+
+    html = client.get("/analysis").get_data(as_text=True)
+
+    # Decode what the page actually emitted rather than guessing how it was
+    # encoded. url_for escapes spaces, parentheses and non-ASCII, and the exact
+    # set differs from urllib.parse.quote's defaults -- comparing against a
+    # re-encoded filename tests the guess, not the page.
+    rendered = {
+        urllib.parse.unquote(src).rsplit("/", 1)[-1]
+        for src in re.findall(r'src="(/static/images/[^"]+)"', html)
+    }
+    on_disk = {c["file"] for c in discover_charts(Path(app.static_folder) / "images")}
+
+    missing = sorted(on_disk - rendered)
+    assert not missing, f"charts on disk but not on the page: {missing}"
+
+
+def test_gallery_figures_are_zoomable(client):
+    html = client.get("/analysis").get_data(as_text=True)
+    assert html.count("data-zoom") >= 30, "figures are not marked zoomable"
+    assert "data-reveal" in html, "reveal animation hooks are missing"
+
+
+def test_lightbox_and_reveal_ship_in_shared_js(client):
+    js = client.get("/static/editorial.js").get_data(as_text=True)
+    assert "attachZoom" in js and "openLightbox" in js
+    assert "attachReveal" in js
+    # Reveal must arm from JS, never from CSS, or a script failure hides
+    # content permanently.
+    css = client.get("/static/editorial.css").get_data(as_text=True)
+    assert "[data-reveal].reveal-armed" in css
+    assert "prefers-reduced-motion" in css
+
+
 def test_research_page_renders_the_manuscript(client):
     html = client.get("/research").get_data(as_text=True)
     assert "could not be loaded" not in html, "manuscript failed to load"

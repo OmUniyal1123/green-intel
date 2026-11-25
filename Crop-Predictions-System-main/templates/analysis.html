@@ -7,6 +7,53 @@ dataset.{% endblock %}
 
 {% set per_class_f1 = per_class_f1 | default({}, true) %}
 {% set weakest = weakest | default([], true) %}
+{% set charts = charts | default([], true) %}
+{% set categories = categories | default([], true) %}
+
+{% block styles %}
+<style>
+  .gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 18px;
+  }
+
+  @media (max-width: 760px) {
+    .gallery {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .gallery .plate figcaption {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .gallery .plate .cap-title {
+    color: var(--text);
+    font-weight: 600;
+    font-size: .82rem;
+  }
+
+  .gallery .plate .cap-note {
+    font-size: .74rem;
+    line-height: 1.5;
+  }
+
+  /* Reserve height before the image decodes so the grid does not reflow
+     as 35 pictures stream in. */
+  .gallery .plate img {
+    aspect-ratio: 16 / 10;
+    object-fit: contain;
+    background: #fff;
+  }
+
+  .empty-note {
+    grid-column: 1 / -1;
+  }
+</style>
+{% endblock %}
 
 {% block content %}
 
@@ -16,8 +63,8 @@ dataset.{% endblock %}
   <h1>Where the average<br><em>stops being useful</em></h1>
   <p class="dek">
     A 99% headline tells you almost nothing about a 22-class problem. This page breaks that number
-    apart: which crops carry the entire error budget, which features drive the decision, and what
-    the underlying data actually looks like.
+    apart: which crops carry the entire error budget, what drives the decision, and what the
+    underlying data actually looks like.
   </p>
 </header>
 
@@ -43,56 +90,72 @@ dataset.{% endblock %}
   <div id="budget"></div>
 </section>
 
-<!-- ===================== FEATURE SIGNAL ===================== -->
+<!-- ===================== GALLERY ===================== -->
 <section>
   <div class="sec-head"><span class="idx">03</span>
-    <h2>What drives the decision</h2>
-  </div>
-  <p class="sec-note">
-    Feature importance from the fitted ensemble, alongside the correlation structure of the raw
-    measurements. Nutrients and rainfall dominate; temperature and pH act mainly as constraints
-    that rule crops out rather than in.
-  </p>
-  <div class="card-grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
-    <figure class="plate">
-      <img src="{{ url_for('static', filename='images/Feature Importance.png') }}"
-        alt="Feature importance ranking from the fitted ensemble" loading="lazy">
-      <figcaption>Feature importance — which of the seven measurements the ensemble splits on most.</figcaption>
-    </figure>
-    <figure class="plate">
-      <img src="{{ url_for('static', filename='images/Correlation Heatmap.png') }}"
-        alt="Correlation heatmap across the seven numeric features" loading="lazy">
-      <figcaption>Correlation structure. Low correlation between inputs means each carries distinct signal.
-      </figcaption>
-    </figure>
-    <figure class="plate">
-      <img src="{{ url_for('static', filename='images/confusion matrix.png') }}"
-        alt="Confusion matrix across the 22 crop classes" loading="lazy">
-      <figcaption>Confusion matrix. Off-diagonal mass concentrates in a small number of crop pairs.</figcaption>
-    </figure>
-  </div>
-</section>
-
-<!-- ===================== DISTRIBUTIONS ===================== -->
-<section>
-  <div class="sec-head"><span class="idx">04</span>
     <h2>Exploratory charts</h2>
   </div>
   <p class="sec-note">
-    Generated from the datasets in <code>Dataset/</code>. Use the filters to narrow by theme.
+    {{ charts | length }} charts generated from the datasets in <code>Dataset/</code>.
+    Click any chart to enlarge it; use <kbd>←</kbd> <kbd>→</kbd> to page through and
+    <kbd>Esc</kbd> to close.
   </p>
 
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px" id="filters"></div>
-  <div class="card-grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))" id="gallery"></div>
+  {# Filters are a progressive enhancement over markup that already works.
+     Without JavaScript every chart is simply visible. #}
+  {% if categories %}
+  <div class="chips-row" id="filters" role="group" aria-label="Filter charts by category">
+    {% for key, label, count in categories %}
+    <button type="button" class="chip-btn" data-cat="{{ key }}" aria-pressed="{{ 'true' if key == 'all' else 'false' }}">
+      {{ label }} <span class="n">{{ count }}</span>
+    </button>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="gallery" id="gallery">
+    {% for c in charts %}
+    <figure class="plate" data-zoom data-cat="{{ c.category }}" data-title="{{ c.title }}"
+      data-caption="{{ c.caption }}" data-reveal data-reveal-index="{{ loop.index0 }}">
+      <img src="{{ url_for('static', filename='images/' ~ c.file) }}" alt="{{ c.title }}" width="1200" height="750"
+        {% if loop.index0 > 5 %}loading="lazy" {% endif %}decoding="async">
+      <span class="plate-hint">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M15 3h6v6" />
+          <path d="M9 21H3v-6" />
+          <path d="M21 3l-7 7" />
+          <path d="M3 21l7-7" />
+        </svg>
+        Enlarge
+      </span>
+      <figcaption>
+        <span class="cap-title">{{ c.title }}</span>
+        {% if c.caption %}<span class="cap-note">{{ c.caption }}</span>{% endif %}
+      </figcaption>
+    </figure>
+    {% else %}
+    <div class="state empty-note">
+      <b>No charts found</b>
+      Nothing matched <code>static/images/*.png</code>. Run
+      <code>python analysis/regenerate_india_charts.py</code> to produce them.
+    </div>
+    {% endfor %}
+  </div>
+
+  <p class="sec-note" id="filter-count" style="margin-top:18px" aria-live="polite"></p>
 </section>
 
 <!-- ===================== CAVEAT ===================== -->
 <section>
-  <div class="sec-head"><span class="idx">05</span>
+  <div class="sec-head"><span class="idx">04</span>
     <h2>Reading these charts</h2>
   </div>
   <div class="notice">
-    <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span>
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 9v4" />
+      <path d="M12 17h.01" />
+      <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+    </svg>
     <div>
       <b>The production charts aggregate a single unit only</b>
       The India production dataset records output in tonnes, bales and nuts. Summing those
@@ -110,121 +173,100 @@ dataset.{% endblock %}
 <script>
   (function () {
     const cfg = window.GI_CONFIG;
-    const STATIC = {{ url_for('static', filename='images/') | tojson }};
 
-  /* ---------------- gallery ---------------- */
-  const CHARTS = [
-    ['Nitrogen (N) Distribution.png', 'Nitrogen distribution', 'soil'],
-    ['Phosphorus (P) Distribution.png', 'Phosphorus distribution', 'soil'],
-    ['Potassium (K) Distribution.png', 'Potassium distribution', 'soil'],
-    ['pH Distribution.png', 'Soil pH distribution', 'soil'],
-    ['Temperature Distribution.png', 'Temperature distribution', 'weather'],
-    ['Humidity Distribution.png', 'Humidity distribution', 'weather'],
-    ['Rainfall Distribution Plot.png', 'Rainfall distribution', 'weather'],
-    ['Displot for Rainfall Levels.png', 'Rainfall density', 'weather'],
-    ['Count Plot of Crop Types.png', 'Class balance across 22 crops', 'crop'],
-    ['Violin Plot – Feature Distribution by Crop.png', 'Feature spread by crop', 'crop'],
-    ['Swarm Plot – Detailed Data Spread.png', 'pH spread by crop', 'crop'],
-    ['Combined Boxplot for Feature Analysis.png', 'All features, one scale', 'correlation'],
-    ['PAIR  PLOT.png', 'Pairwise feature relationships', 'correlation'],
-    ['AgriculturalProductionAnalysis(India Dataset).png', 'Top states by production', 'production'],
-    ['Year-wise Production Trend.png', 'Production by year', 'production'],
-    ['Season-wise Production Analysis.png', 'Production by season', 'production'],
-    ['Yield Analysis (Productivity Insight).png', 'Area-weighted yield by crop', 'production'],
-    ['AreavsProductionRelationship.png', 'Area against production', 'production'],
-    ['Top Crops Distribution in India.png', 'Top crops nationally', 'production'],
-    ['Crop Distribution in Uttar Pradesh.png', 'Uttar Pradesh crop mix', 'production'],
-    ['Crop Distribution in Uttarakhand.png', 'Uttarakhand crop mix', 'production'],
-    ['Cluster Visualization.png', 'K-means, k chosen by silhouette', 'production'],
-    ['DBSCAN.png', 'DBSCAN with an eps sweep', 'production'],
-    ['Commodity Price Trend Analysis.png', 'MSP trend by commodity', 'price'],
-    ['Latest MSP Comparison.png', 'Latest MSP comparison', 'price'],
-    ['Crop Price Growth Analysis.png', 'Price growth by crop', 'price'],
-    ['Price Stability Analysis.png', 'Most stable MSPs', 'price'],
-    ['Multi-Crop Price Comparison.png', 'Multi-crop price comparison', 'price'],
-    ['Percentage Increase in Crop Prices.png', 'Percentage price increase', 'price'],
-    ['Low vs High Growth Crops.png', 'Low against high growth crops', 'price'],
-    ['Price Distribution Analysis.png', 'MSP distribution across years', 'price']
-  ];
+    /* ---------------- gallery filters ----------------
+       The gallery is rendered by the server. This only shows and hides
+       what is already on the page, so a failure here leaves all charts
+       visible rather than none. */
+    const filters = GI.$('filters');
+    const figures = Array.from(document.querySelectorAll('#gallery .plate'));
+    const countEl = GI.$('filter-count');
 
-  const CATS = [
-    ['all', 'All'], ['soil', 'Soil'], ['weather', 'Weather'], ['crop', 'Crops'],
-    ['correlation', 'Correlation'], ['production', 'Production'], ['price', 'Prices']
-  ];
+    function applyFilter(cat) {
+      let shown = 0;
+      figures.forEach(fig => {
+        const match = (cat === 'all' || fig.dataset.cat === cat);
+        fig.style.display = match ? '' : 'none';
+        if (match) shown++;
+      });
+      if (countEl) {
+        countEl.textContent = cat === 'all'
+          ? `Showing all ${figures.length} charts.`
+          : `Showing ${shown} of ${figures.length} charts.`;
+      }
+    }
 
-  let active = 'all';
+    if (filters) {
+      filters.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-cat]');
+        if (!btn) return;
+        filters.querySelectorAll('[data-cat]').forEach(b =>
+          b.setAttribute('aria-pressed', String(b === btn)));
+        applyFilter(btn.dataset.cat);
+      });
+      applyFilter('all');
+    }
 
-  function renderFilters() {
-    GI.$('filters').innerHTML = CATS.map(([k, label]) =>
-      '<button type="button" class="btn-ghost" data-cat="' + k + '"' +
-      (k === active ? ' style="border-color:var(--terracotta);color:var(--text)"' : '') +
-      '>' + label + '</button>').join('');
-    GI.$('filters').querySelectorAll('[data-cat]').forEach(b =>
-      b.addEventListener('click', () => { active = b.dataset.cat; renderFilters(); renderGallery(); }));
-  }
+    /* ---------------- per-class results ---------------- */
+    function loadClasses() {
+      const box = GI.$('per-class');
+      box.innerHTML = '<div class="state"><span class="spinner"></span>Loading class results…</div>';
 
-  function renderGallery() {
-    const shown = CHARTS.filter(c => active === 'all' || c[2] === active);
-    GI.$('gallery').innerHTML = shown.map(([file, title]) =>
-      '<figure class="plate">' +
-      '<img src="' + STATIC + encodeURIComponent(file) + '" alt="' + GI.esc(title) + '" loading="lazy">' +
-      '<figcaption>' + GI.esc(title) + '</figcaption></figure>').join('');
-  }
+      GI.loadMetrics(cfg.metricsUrl).then(d => {
+        const f1 = d.per_class_f1 || {};
+        const rows = Object.keys(f1).map(k => ({ crop: k, f1: f1[k] }))
+          .sort((a, b) => a.f1 - b.f1);
+        if (!rows.length) {
+          box.innerHTML = '<p class="sec-note">No per-class results in metrics.json.</p>';
+          return;
+        }
 
-  renderFilters();
-  renderGallery();
+        box.innerHTML = '<div style="max-width:720px">' + rows.map(r =>
+          '<div class="bar-row"><span class="lbl" style="text-transform:capitalize">' +
+          GI.esc(r.crop) + '</span>' +
+          '<span class="val num">' + GI.fmt(r.f1, 2) + '</span>' +
+          '<span class="bar-track"><span style="width:' + r.f1 + '%;background:' +
+          (r.f1 < 95 ? 'var(--rose)' : r.f1 < 99.9 ? 'var(--amber)' : 'var(--sage)') +
+          '"></span></span></div>').join('') + '</div>';
 
-  /* ---------------- per-class results ---------------- */
-  function loadClasses() {
-    const box = GI.$('per-class');
-    box.innerHTML = '<div class="state"><span class="spinner"></span>Loading class results…</div>';
+        renderBudget(d, rows);
+      }).catch(err => GI.renderMetricsError(box, err, loadClasses));
+    }
 
-    GI.loadMetrics(cfg.metricsUrl).then(d => {
-      const f1 = d.per_class_f1 || {};
-      const rows = Object.keys(f1).map(k => ({ crop: k, f1: f1[k] }))
-        .sort((a, b) => a.f1 - b.f1);
-      if (!rows.length) { box.innerHTML = '<p class="sec-note">No per-class results in metrics.json.</p>'; return; }
+    function renderBudget(d, rows) {
+      const perfect = rows.filter(r => r.f1 >= 99.9).length;
+      const weak = rows.filter(r => r.f1 < 95);
+      const best = (d.models && d.models[0]) || {};
 
-      box.innerHTML = '<div style="max-width:720px">' + rows.map(r =>
-        '<div class="bar-row"><span class="lbl" style="text-transform:capitalize">' + GI.esc(r.crop) + '</span>' +
-        '<span class="val num">' + GI.fmt(r.f1, 2) + '</span>' +
-        '<span class="bar-track"><span style="width:' + r.f1 + '%;background:' +
-        (r.f1 < 95 ? 'var(--rose)' : r.f1 < 99.9 ? 'var(--amber)' : 'var(--sage)') +
-        '"></span></span></div>').join('') + '</div>';
+      GI.$('budget').innerHTML =
+        '<div class="verdict">' +
+        '<div class="fig good"><span class="k">Perfect classes</span><div class="v num">' + perfect +
+        '</div><span class="sub">F1 at or above 99.9 of ' + rows.length + '</span></div>' +
+        '<div class="fig warn"><span class="k">Below 95 F1</span><div class="v num">' + weak.length +
+        '</div><span class="sub">' + GI.esc(weak.map(w => w.crop).join(', ') || 'none') + '</span></div>' +
+        '<div class="fig"><span class="k">Headline accuracy</span><div class="v num">' +
+        GI.fmt(best.accuracy_mean, 2) + '%</div><span class="sub">' +
+        GI.esc(best.name || '—') + '</span></div>' +
+        '<div class="fig heat"><span class="k">Worst class</span>' +
+        '<div class="v num" style="font-size:2rem;text-transform:capitalize">' +
+        GI.esc(rows[0].crop) + '</div><span class="sub">F1 ' + GI.fmt(rows[0].f1, 2) + '</span></div>' +
+        '</div>' +
+        (weak.length >= 2
+          ? '<div class="notice" style="margin-top:22px"><span>' + GI.icon('alert') + '</span><div>' +
+          '<b>Two crops carry almost the whole error budget</b>' +
+          GI.esc(weak.map(w => w.crop).join(' and ')) +
+          ' score below 95 F1 while every other class sits at or near 100. They are mutually ' +
+          'confusable on these seven readings — similar nutrient and rainfall profiles — so the ' +
+          'headline accuracy is really a statement about the other ' + (rows.length - weak.length) +
+          ' crops. Improving this model means separating that pair, not raising the average.' +
+          '</div></div>'
+          : '');
 
-      renderBudget(d, rows);
-    }).catch(err => GI.renderMetricsError(box, err, loadClasses));
-  }
+      // The budget panel is injected after first paint, so arm its reveal now.
+      GI.attachReveal(GI.$('budget'));
+    }
 
-  function renderBudget(d, rows) {
-    const perfect = rows.filter(r => r.f1 >= 99.9).length;
-    const weak = rows.filter(r => r.f1 < 95);
-    const best = (d.models && d.models[0]) || {};
-
-    GI.$('budget').innerHTML =
-      '<div class="verdict">' +
-      '<div class="fig good"><span class="k">Perfect classes</span><div class="v num">' + perfect +
-      '</div><span class="sub">F1 at or above 99.9 of ' + rows.length + '</span></div>' +
-      '<div class="fig warn"><span class="k">Below 95 F1</span><div class="v num">' + weak.length +
-      '</div><span class="sub">' + (weak.map(w => w.crop).join(', ') || 'none') + '</span></div>' +
-      '<div class="fig"><span class="k">Headline accuracy</span><div class="v num">' +
-      GI.fmt(best.accuracy_mean, 2) + '%</div><span class="sub">' + GI.esc(best.name || '—') + '</span></div>' +
-      '<div class="fig heat"><span class="k">Worst class</span><div class="v num" style="font-size:2rem;text-transform:capitalize">' +
-      GI.esc(rows[0].crop) + '</div><span class="sub">F1 ' + GI.fmt(rows[0].f1, 2) + '</span></div>' +
-      '</div>' +
-      (weak.length >= 2
-        ? '<div class="notice" style="margin-top:22px"><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span><div>' +
-        '<b>Two crops carry almost the whole error budget</b>' +
-        GI.esc(weak.map(w => w.crop).join(' and ')) +
-        ' score below 95 F1 while every other class sits at or near 100. They are mutually ' +
-        'confusable on these seven readings — similar nutrient and rainfall profiles — so the ' +
-        'headline accuracy is really a statement about the other ' + (rows.length - weak.length) +
-        ' crops. Improving this model means separating that pair, not raising the average.' +
-        '</div></div>'
-        : '');
-  }
-
-  loadClasses();
+    loadClasses();
   })();
 </script>
 {% endblock %}

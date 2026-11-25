@@ -60,7 +60,13 @@ const GI = (function () {
     file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
     rupee: '<path d="M6 3h12"/><path d="M6 8h12"/><path d="M6 13h4a5 5 0 0 0 0-10"/><path d="m6 13 8 8"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.9 4.9 1.4 1.4"/><path d="m17.7 17.7 1.4 1.4"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.3 17.7-1.4 1.4"/><path d="m19.1 4.9-1.4 1.4"/>',
-    moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>'
+    moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>',
+    // lightbox controls
+    close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    chevronLeft: '<path d="m15 18-6-6 6-6"/>',
+    chevronRight: '<path d="m9 18 6-6-6-6"/>',
+    external: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+    expand: '<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>'
   };
 
   /**
@@ -226,6 +232,183 @@ const GI = (function () {
     if (btn && retryFn) btn.addEventListener('click', retryFn);
   }
 
+  /* ===================================================================
+     Reveal on scroll.
+
+     Elements start VISIBLE in the markup and are only hidden once this
+     function confirms it can animate them. A reveal library that ships
+     opacity:0 in CSS leaves content permanently invisible if its script
+     fails; this cannot.
+     =================================================================== */
+  function attachReveal(root) {
+    const targets = Array.from((root || document).querySelectorAll('[data-reveal]'));
+    if (!targets.length) return;
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      !('IntersectionObserver' in window)) {
+      targets.forEach(el => el.classList.add('reveal-in'));
+      return;
+    }
+
+    targets.forEach(el => el.classList.add('reveal-armed'));
+
+    const io = new IntersectionObserver((entries, obs) => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        const el = entry.target;
+        // Stagger within a row, wrapped so a long grid does not crawl.
+        const delay = (parseInt(el.dataset.revealIndex || '0', 10) % 6) * 55;
+        setTimeout(() => {
+          el.classList.remove('reveal-armed');
+          el.classList.add('reveal-in');
+        }, delay);
+        obs.unobserve(el);
+      });
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.05 });
+
+    targets.forEach(el => io.observe(el));
+  }
+
+  /* ===================================================================
+     Lightbox.
+
+     Binds to any [data-zoom] figure: click, Enter/Space, arrow keys and
+     Escape. Restores focus to the trigger on close and locks body scroll
+     while open.
+     =================================================================== */
+  const LB = { items: [], index: 0, opener: null, el: null };
+
+  function buildLightbox() {
+    if (LB.el) return LB.el;
+    const el = document.createElement('div');
+    el.className = 'lightbox';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-label', 'Image viewer');
+    el.innerHTML = [
+      '<button type="button" class="lb-btn lightbox-nav prev" aria-label="Previous image">',
+      icon('chevronLeft'), '</button>',
+      '<div class="lightbox-stage">',
+      '<button type="button" class="lb-btn lightbox-close" aria-label="Close viewer">',
+      icon('close'), '</button>',
+      '<img id="gi-lb-img" alt="">',
+      '<div class="lightbox-bar">',
+      '<span class="count" id="gi-lb-count"></span>',
+      '<span class="title" id="gi-lb-title"></span>',
+      '<span class="cap" id="gi-lb-cap"></span>',
+      '<a class="lb-btn" id="gi-lb-open" target="_blank" rel="noopener" ',
+      'aria-label="Open image in a new tab" title="Open full size">',
+      icon('external'), '</a>',
+      '</div></div>',
+      '<button type="button" class="lb-btn lightbox-nav next" aria-label="Next image">',
+      icon('chevronRight'), '</button>'
+    ].join('');
+    document.body.appendChild(el);
+
+    el.querySelector('.lightbox-close').addEventListener('click', closeLightbox);
+    el.querySelector('.prev').addEventListener('click', (e) => { e.stopPropagation(); step(-1); });
+    el.querySelector('.next').addEventListener('click', (e) => { e.stopPropagation(); step(1); });
+
+    // Backdrop click dismisses; image click toggles 2x zoom.
+    el.addEventListener('click', (e) => { if (e.target === el) closeLightbox(); });
+    const img = el.querySelector('#gi-lb-img');
+    img.addEventListener('click', (e) => {
+      e.stopPropagation();
+      img.classList.toggle('zoomed');
+    });
+
+    LB.el = el;
+    return el;
+  }
+
+  function showIndex(i) {
+    if (!LB.items.length) return;
+    LB.index = (i + LB.items.length) % LB.items.length;
+    const item = LB.items[LB.index];
+    const img = $('gi-lb-img');
+    img.classList.remove('zoomed');
+    img.src = item.src;
+    img.alt = item.title;
+    $('gi-lb-title').textContent = item.title;
+    $('gi-lb-cap').textContent = item.caption || '';
+    $('gi-lb-count').textContent = (LB.index + 1) + ' / ' + LB.items.length;
+    $('gi-lb-open').href = item.src;
+    const many = LB.items.length > 1;
+    LB.el.querySelector('.prev').style.display = many ? '' : 'none';
+    LB.el.querySelector('.next').style.display = many ? '' : 'none';
+  }
+
+  function step(delta) { showIndex(LB.index + delta); }
+
+  function openLightbox(items, index, opener) {
+    buildLightbox();
+    LB.items = items;
+    LB.opener = opener || null;
+    showIndex(index);
+    LB.el.classList.add('open');
+    document.body.style.overflow = 'hidden';
+    LB.el.querySelector('.lightbox-close').focus();
+  }
+
+  function closeLightbox() {
+    if (!LB.el) return;
+    LB.el.classList.remove('open');
+    document.body.style.overflow = '';
+    const img = $('gi-lb-img');
+    if (img) img.classList.remove('zoomed');
+    if (LB.opener && typeof LB.opener.focus === 'function') LB.opener.focus();
+    LB.opener = null;
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (!LB.el || !LB.el.classList.contains('open')) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeLightbox(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+  });
+
+  /**
+   * Make every [data-zoom] figure open the lightbox. The gallery is
+   * server-rendered, so this only adds behaviour -- the images are on
+   * screen before any of it runs.
+   */
+  function attachZoom(root) {
+    const figures = Array.from((root || document).querySelectorAll('[data-zoom]'));
+    if (!figures.length) return;
+
+    function collect() {
+      // Rebuilt on each open so a filtered gallery pages through what is
+      // actually visible rather than the whole set.
+      return figures
+        .filter(f => f.offsetParent !== null)
+        .map(f => ({
+          el: f,
+          src: f.querySelector('img') ? f.querySelector('img').src : '',
+          title: f.dataset.title || '',
+          caption: f.dataset.caption || ''
+        }));
+    }
+
+    figures.forEach((fig) => {
+      if (fig.dataset.zoomBound === '1') return;
+      fig.dataset.zoomBound = '1';
+      fig.setAttribute('tabindex', '0');
+      fig.setAttribute('role', 'button');
+      fig.setAttribute('aria-label', 'Enlarge: ' + (fig.dataset.title || 'figure'));
+
+      const open = () => {
+        const items = collect();
+        const idx = Math.max(0, items.findIndex(it => it.el === fig));
+        openLightbox(items, idx, fig);
+      };
+
+      fig.addEventListener('click', open);
+      fig.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+      });
+    });
+  }
+
   /* ---------------- nav status pip ---------------- */
 
   async function pollHealth(readyUrl) {
@@ -259,12 +442,14 @@ const GI = (function () {
     const btn = $('theme-toggle');
     if (btn) btn.addEventListener('click', toggleTheme);
     attachTilt();
+    attachReveal();
+    attachZoom();
     const cfg = window.GI_CONFIG || {};
     if (cfg.readyUrl) pollHealth(cfg.readyUrl);
   });
 
   return {
-    $, esc, fmt, fmtConf, icon, toast, attachTilt,
-    loadMetrics, renderMetricsError, toggleTheme
+    $, esc, fmt, fmtConf, icon, toast, attachTilt, attachReveal, attachZoom,
+    openLightbox, closeLightbox, loadMetrics, renderMetricsError, toggleTheme
   };
 })();

@@ -20,7 +20,23 @@ def home():
 
 @pages_bp.route("/analysis")
 def analysis():
+    """
+    Exploratory analysis.
+
+    The chart gallery is discovered from static/images/ and rendered
+    server-side. It used to be built in the browser from a hardcoded
+    JavaScript array, which meant one scripting error anywhere on the page
+    left the grid empty, and a renamed file produced a broken image with no
+    warning. Rendering it on the server removes both failure modes: filters
+    and the lightbox are progressive enhancements over markup that already
+    works without them.
+    """
+    from ..charts import CATEGORIES, category_counts, discover_charts
+
     metrics = current_app.config.get("MODEL_METRICS") or {}
+    charts = discover_charts(Path(current_app.static_folder) / "images")
+    counts = category_counts(charts)
+
     return render_template(
         "analysis.html",
         metrics=metrics,
@@ -28,6 +44,9 @@ def analysis():
         weakest=metrics.get("weakest_classes") or [],
         support=model_service.support,
         climate_envelope=metrics.get("climate_envelope") or {},
+        charts=charts,
+        categories=[(k, label, counts.get(k, 0)) for k, label in CATEGORIES
+                    if counts.get(k, 0) > 0],
     )
 
 

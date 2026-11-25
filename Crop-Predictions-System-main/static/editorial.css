@@ -1100,3 +1100,272 @@ button,
     transform: none !important;
   }
 }
+
+/* ============================ REVEAL ON SCROLL ============================ */
+/* Opt-in via data-reveal. The element is visible by default and only hidden
+   once JS confirms it will animate it, so a scripting failure leaves content
+   on screen rather than permanently invisible. */
+
+[data-reveal].reveal-armed {
+  opacity: 0;
+  transform: translateY(14px);
+}
+
+[data-reveal].reveal-in {
+  opacity: 1;
+  transform: none;
+  transition: opacity .55s cubic-bezier(.22, 1, .36, 1),
+    transform .55s cubic-bezier(.22, 1, .36, 1);
+}
+
+/* ============================ ZOOMABLE FIGURES ============================ */
+
+.plate[data-zoom] {
+  cursor: zoom-in;
+}
+
+.plate[data-zoom] img {
+  transition: transform .4s cubic-bezier(.22, 1, .36, 1);
+}
+
+.plate[data-zoom]:hover img {
+  transform: scale(1.015);
+}
+
+.plate-hint {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  border: 1px solid var(--rule);
+  color: var(--text-dim);
+  font-size: .64rem;
+  letter-spacing: .04em;
+  opacity: 0;
+  transition: opacity .25s ease;
+  pointer-events: none;
+}
+
+.plate[data-zoom] {
+  position: relative;
+}
+
+.plate[data-zoom]:hover .plate-hint,
+.plate[data-zoom]:focus-visible .plate-hint {
+  opacity: 1;
+}
+
+/* ---- the lightbox ---- */
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(12px, 4vw, 48px);
+  background: color-mix(in srgb, var(--void, #0a0b0e) 88%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+@supports not (background: color-mix(in srgb, red 50%, blue)) {
+  .lightbox {
+    background: rgba(10, 11, 14, .9);
+  }
+}
+
+.lightbox.open {
+  display: flex;
+}
+
+.lightbox-stage {
+  position: relative;
+  max-width: min(1500px, 96vw);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 40px 90px -30px rgba(0, 0, 0, .8);
+  animation: lb-in .28s cubic-bezier(.22, 1, .36, 1);
+}
+
+@keyframes lb-in {
+  from {
+    opacity: 0;
+    transform: scale(.97) translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.lightbox-stage img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(92vh - 62px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  cursor: zoom-in;
+  transition: transform .35s cubic-bezier(.22, 1, .36, 1);
+  transform-origin: center center;
+}
+
+.lightbox-stage img.zoomed {
+  cursor: zoom-out;
+  transform: scale(2);
+}
+
+.lightbox-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 16px;
+  background: #16181d;
+  color: #e8e3d9;
+  font-size: .78rem;
+  border-top: 1px solid #23262d;
+}
+
+.lightbox-bar .count {
+  color: #8d877e;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lightbox-bar .title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lightbox-bar .cap {
+  color: #8d877e;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.lb-btn {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid #2d313a;
+  background: #1c1f26;
+  color: #e8e3d9;
+  cursor: pointer;
+  transition: background .18s ease, border-color .18s ease;
+}
+
+.lb-btn:hover {
+  background: #262a33;
+  border-color: #444a56;
+}
+
+.lightbox-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  background: rgba(22, 24, 29, .86);
+  border-color: rgba(69, 74, 86, .7);
+}
+
+.lightbox-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  width: 42px;
+  height: 42px;
+  background: rgba(22, 24, 29, .78);
+  border-color: rgba(69, 74, 86, .6);
+}
+
+.lightbox-nav.prev {
+  left: 10px;
+}
+
+.lightbox-nav.next {
+  right: 10px;
+}
+
+@media (max-width: 600px) {
+  .lightbox-bar .cap {
+    display: none;
+  }
+
+  .lightbox-nav {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+/* ============================ FILTER CHIPS ============================ */
+
+.chips-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+
+.chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 15px;
+  border-radius: 20px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--text-dim);
+  font-size: .8rem;
+  font-weight: 500;
+  font-family: var(--sans);
+  cursor: pointer;
+  transition: border-color .18s ease, color .18s ease, background .18s ease;
+}
+
+.chip-btn:hover {
+  border-color: var(--text-faint);
+  color: var(--text);
+}
+
+.chip-btn[aria-pressed="true"] {
+  border-color: var(--terracotta);
+  color: var(--terracotta);
+  background: var(--wash-amber);
+}
+
+.chip-btn .n {
+  font-size: .68rem;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: var(--surface-sunk);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.chip-btn[aria-pressed="true"] .n {
+  background: var(--terracotta);
+  color: #fff;
+}
