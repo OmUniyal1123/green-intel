@@ -514,3 +514,72 @@ def test_ood_prediction_is_recorded_as_flagged(client, model_ready):
     client.post("/predict", json={**VALID, "rainfall": 3000})
     body = client.get("/admin/summary.json", query_string=ADMIN).get_json()
     assert body["by_reliability"].get("out_of_distribution", 0) >= 1
+
+
+# ------------------------------------------------- dependency declaration
+
+def test_every_imported_package_is_declared():
+    """
+    Every third-party module the app imports must appear in a requirements file.
+
+    This project has shipped this bug twice: flask-wtf and flask-limiter were
+    imported but undeclared, so a clean install could not start the app; later
+    markdown and bleach were imported by the research page, so /research
+    degraded to an error state on any machine that did not happen to have them.
+    Both only surfaced in CI, on a clean install. This test moves that check
+    to the developer's machine.
+    """
+    import ast
+    import re
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+
+    declared = set()
+    for name in ("requirements.txt", "requirements-dev.txt"):
+        path = root / name
+        if not path.is_file():
+            continue
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.split("#")[0].strip()
+            if not line or line.startswith("-r"):
+                continue
+            pkg = re.split(r"[=<>!;\[]", line)[0].strip().lower()
+            declared.add(pkg.replace("-", "_"))
+
+    # Distribution name differs from the import name for these.
+    ALIASES = {
+        "sklearn": "scikit_learn",
+        "flask_wtf": "flask_wtf",
+        "flask_limiter": "flask_limiter",
+        "dateutil": "python_dateutil",
+        "yaml": "pyyaml",
+    }
+
+    imported: set[str] = set()
+    for py in (root / "greenintel").rglob("*.py"):
+        tree = ast.parse(py.read_text(encoding="utf-8"), filename=str(py))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    imported.add(alias.name.split(".")[0])
+            elif isinstance(node, ast.ImportFrom):
+                # level > 0 is a relative import within the package.
+                if node.level == 0 and node.module:
+                    imported.add(node.module.split(".")[0])
+
+    third_party = {
+        name for name in imported
+        if name not in sys.stdlib_module_names
+        and name not in {"greenintel", "tests"}
+    }
+
+    missing = sorted(
+        name for name in third_party
+        if ALIASES.get(name, name) not in declared and name not in declared
+    )
+    assert not missing, (
+        f"imported but not declared in requirements: {missing}. "
+        "A clean install will fail or silently degrade."
+    )

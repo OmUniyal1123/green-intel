@@ -17,6 +17,13 @@ scikit-learn==1.8.0
 scipy==1.17.1
 joblib==1.5.3
 
+# Renders research-paper/manuscript.md at /research. Runtime dependencies, not
+# dev-only: without them the page degrades to an error state rather than
+# serving the paper. Both were imported but undeclared until CI caught it on a
+# clean install -- the same failure mode as flask-wtf and flask-limiter before.
+markdown==3.6
+bleach==6.1.0
+
 # Gradient boosting for the benchmark. train.py skips either one gracefully if
 # it is not installed, so a serve-only deployment can drop both -- but then the
 # leaderboard loses two of its nine models.
